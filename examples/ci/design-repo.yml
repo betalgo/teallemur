@@ -1,0 +1,78 @@
+# Teal Lemur in the repo that holds your design. Copy this file to .github/workflows/design.yml there.
+#
+# - On a pull request it checks the change and builds a before-and-after preview against the base branch.
+# - On a push to main it checks the design and builds the board.
+#
+# It needs no secret: the run's own token reads this repository, so pull requests from forks work too,
+# and Teal Lemur itself only reads the checked-out folders. Each run uploads the site as the artifact
+# "design-site": download it from the run's page and open it with any static file server. Hosting is up
+# to you; to publish it, add your own deploy step at the end. What the site holds:
+# https://github.com/betalgo/teallemur/blob/main/docs/output.md
+name: Design
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The Teal Lemur release to run, from npm. Move it on when you want a newer one.
+  TEALLEMUR: teallemur@0.13.1
+
+jobs:
+  design:
+    name: check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the design
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: design
+          persist-credentials: false
+
+      - name: Check out the base branch
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Check the design
+        if: github.event_name != 'pull_request'
+        run: npx --yes "$TEALLEMUR" check design
+
+      # With --base, the check also stops work that disappears from the base without moving to archive/.
+      - name: Check the change
+        if: github.event_name == 'pull_request'
+        run: npx --yes "$TEALLEMUR" check design --base base
+
+      - name: Build the board
+        if: github.event_name != 'pull_request'
+        run: npx --yes "$TEALLEMUR" build design --out site
+
+      # The pull request's title reaches the command only through LABEL, never pasted into the script.
+      - name: Build the preview
+        if: github.event_name == 'pull_request'
+        env:
+          LABEL: 'PR ${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }}'
+        run: npx --yes "$TEALLEMUR" build design --base base --out site --label "$LABEL"
+
+      - name: Upload the site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: design-site
+          path: site
