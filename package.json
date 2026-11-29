@@ -12,7 +12,7 @@
   "bugs": {
     "url": "https://github.com/betalgo/teallemur/issues"
   },
-  "private": true,
+  "private": false,
   "type": "module",
   "bin": {
     "teallemur": "dist/cli.js",
