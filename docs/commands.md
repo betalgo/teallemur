@@ -10,9 +10,6 @@ teallemur --version | --help
 Exit codes for every command: `0` success, `1` check findings (or a build of a
 repo that fails the check), `2` usage or I/O error.
 
-The tool's earlier command names, `designroom` and `design-viewer`, still work
-as aliases of `teallemur`.
-
 ## `check`
 
 Validates a design repo. It prints one line per finding to stdout, sorted by

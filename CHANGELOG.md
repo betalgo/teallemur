@@ -3,6 +3,33 @@
 What changed in each release of Teal Lemur, and what readers of its output
 need to update. Releases are semver tags.
 
+## 0.14.0
+
+The package installs one command, `teallemur`. The earlier command names,
+`designroom` and `design-viewer`, are removed: a script or workflow that still
+calls either one must call `teallemur` instead, with the same commands and
+options.
+
+Two example GitHub Actions workflows in [examples/ci](examples/ci/) run Teal
+Lemur for you, installed from npm at the version set in their `TEALLEMUR`
+line. `design-repo.yml`, for the repo that holds your design, checks each pull
+request and builds its before-and-after preview, builds the board on a push
+to `main`, and needs no secret. `design-hub.yml` builds the boards of several
+design repos and a hub page that lists them; for private design repos it
+needs a read-only token or a GitHub App of your own. Each run uploads the site
+as an artifact, and where you host it is up to you. See
+[Run it in GitHub Actions](README.md#run-it-in-github-actions).
+
+The README now points to [hosted Teal Lemur](https://teallemur.com), which
+builds boards and previews for teams that would rather not run the tool
+themselves.
+
+Publishing to npm is now keyless. The release workflow signs in to npm with
+trusted publishing, so no npm token is stored. As before, each version
+carries a provenance statement that links it to the run that built it.
+
+Options, the build's output, the manifest and `check` do not change.
+
 ## 0.13.1
 
 The first release on npm: install it with `npm install --save-dev teallemur`.

@@ -8,7 +8,9 @@
 // The clone path can also come from the DESIGN_REPO environment variable.
 //
 // The design repo is private, so only Teal Lemur's maintainers can run these
-// two scripts. CI never runs them. See docs/development.md#design-source.
+// two scripts. CI runs design:check on every push to main and on pull requests
+// from this repository's own branches; pull requests from forks skip it. See
+// docs/development.md#design-source.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
