@@ -63,7 +63,13 @@ Then open <http://localhost:8000/harbor/>.
 
 ## Use it on your own design
 
-Add it to the project that holds your design. Pick the latest tag from the
+Add it to the project that holds your design:
+
+```sh
+npm install --save-dev teallemur
+```
+
+Or install a release straight from GitHub, picking its tag from the
 [tags page](https://github.com/betalgo/teallemur/tags):
 
 ```sh

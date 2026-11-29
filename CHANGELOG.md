@@ -3,6 +3,29 @@
 What changed in each release of Teal Lemur, and what readers of its output
 need to update. Releases are semver tags.
 
+## 0.13.1
+
+The first release on npm: install it with `npm install --save-dev teallemur`.
+Each version on npm is published by this repository's CI from a GitHub
+release, with a provenance statement that links it to the run that built it.
+Installing from a git tag (`github:betalgo/teallemur#v0.13.1`) still works.
+
+The viewer ships its three fonts as WOFF2 instead of TTF: the same fonts at
+less than half the size, 375 kB instead of 818 kB. In the build's output, the
+font files in `_viewer/assets/fonts/` change name and format to match. Nothing
+in the viewer looks different.
+
+The example design repo [examples/harbor](examples/harbor/) now has a look of
+its own, cool white and blue with sans-serif headings, instead of sharing the
+viewer's paper and serif, and the README's pictures are taken again from it.
+
+For maintainers, CI compares the viewer's design files with the commit they
+are pinned to, a weekly job opens a pull request when that design changes, and
+a check fails pull requests whose text carries an issue-tracker ID.
+
+Commands, options, the manifest, the board and preview data, and `check` do
+not change.
+
 ## 0.13.0
 
 The first public release, under the [MIT licence](LICENSE). It adds a README
