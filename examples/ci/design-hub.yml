@@ -34,7 +34,7 @@ concurrency:
 
 env:
   # The Teal Lemur release to run, from npm. Move it on when you want a newer one.
-  TEALLEMUR: teallemur@0.14.0
+  TEALLEMUR: teallemur@0.15.0
   HUB_TITLE: Our designs
 
 jobs:

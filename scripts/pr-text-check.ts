@@ -14,13 +14,14 @@
 
 /**
  * Standard names written like ticket IDs (UTF-8, ISO-8601, SHA-256,
- * CVE-2025-1234, GPL-3.0 and so on), which the check lets through. Add a
- * prefix here when the check flags a name that isn't a ticket ID.
+ * CVE-2025-1234, GPL-3.0, FSL-1.1-MIT and so on), which the check lets
+ * through. Add a prefix here when the check flags a name that isn't a ticket
+ * ID.
  */
 export const ALLOWED = new Set([
-  'AES', 'AGPL', 'BCP', 'BSD', 'CSS', 'CVE', 'CWE', 'ECMA', 'EPL', 'ES', 'GPL', 'HTML', 'HTTP',
-  'IEC', 'IEEE', 'ISO', 'LGPL', 'MD', 'MPL', 'PEP', 'RFC', 'RSA', 'SHA', 'SSL', 'TLS', 'UCS',
-  'UTF', 'WCAG', 'WOFF',
+  'AES', 'AGPL', 'BCP', 'BSD', 'CSS', 'CVE', 'CWE', 'ECMA', 'EPL', 'ES', 'FSL', 'GPL', 'HTML',
+  'HTTP', 'IEC', 'IEEE', 'ISO', 'LGPL', 'MD', 'MPL', 'PEP', 'RFC', 'RSA', 'SHA', 'SSL', 'TLS',
+  'UCS', 'UTF', 'WCAG', 'WOFF',
 ]);
 
 // Two to five letters, a dash and digits, standing on their own: not part of

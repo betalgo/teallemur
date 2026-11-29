@@ -1,8 +1,8 @@
 {
   "name": "teallemur",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Checks design repos of static HTML/CSS screens and builds a static design board, change previews and a hub page.",
-  "license": "MIT",
+  "license": "FSL-1.1-MIT",
   "author": "Betalgo",
   "homepage": "https://github.com/betalgo/teallemur#readme",
   "repository": {
