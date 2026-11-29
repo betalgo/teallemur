@@ -1,5 +1,5 @@
-# Weekly design pin check (company decision 0023; betalgo-docs design/code-repos.md, "Updating the pin").
-# Every code repo with design-source.json has this file. Only runs-on and the action pins differ.
+# Weekly design pin check, for maintainers: it reads the private design repo that design-source.json
+# names, with the DESIGN_REPOS_READ_TOKEN secret, and skips with a warning when the secret is not set.
 #
 # It compares the pinned design files (the `from` of every `files` and `transcribed` entry) at the pinned
 # commit with the design repo's main. If none changed, it does nothing. If any changed, it opens one
@@ -53,7 +53,7 @@ jobs:
           if (!/^betalgo\/[\w.-]+$/.test(pin.repository) || !/^[0-9a-f]{40}$/.test(pin.commit)) throw new Error('Invalid design pin');
           if (!paths.length || paths.some((path) => !/^[\w.,[\]-]+(\/[\w.,[\]-]+)*$/.test(path))) throw new Error('Invalid design file path');
           const ready = process.env.HAS_READ_TOKEN === 'true';
-          if (!ready) console.log(`::warning title=Design pin check skipped::This repository has no DESIGN_REPOS_READ_TOKEN secret, so it cannot read ${pin.repository}. The founder sets it (betalgo-docs design/design-hub.md, CI secrets).`);
+          if (!ready) console.log(`::warning title=Design pin check skipped::This repository has no DESIGN_REPOS_READ_TOKEN secret, so it cannot read ${pin.repository}. A maintainer adds it in the repository's Actions secrets.`);
           // Sparse-checkout patterns: anchored at the root, with [ and ] escaped so they match literally.
           const patterns = paths.map((path) => `/${path.replace(/[[\]]/g, '\\$&')}`);
           appendFileSync(process.env.GITHUB_OUTPUT, `repository=${pin.repository}\nready=${ready}\npaths<<PATHS\n${patterns.join('\n')}\nPATHS\n`);
@@ -208,7 +208,7 @@ jobs:
             } catch { return 0; }
           };
           const body = [
-            `The weekly design pin check found pinned files that changed on \`${pin.repository}\` main, so this pull request moves the pin there. It follows "Updating the pin" in betalgo-docs \`design/code-repos.md\` and contains nothing else.`,
+            `The weekly design pin check found pinned files that changed on \`${pin.repository}\` main, so this pull request moves the pin there. It follows "Design source" in \`docs/development.md\` and contains nothing else.`,
             '',
             `- **Old commit:** \`${pin.commit}\``,
             `- **New commit:** \`${latest}\``,
@@ -241,7 +241,7 @@ jobs:
             '',
             '- **Start CI.** GitHub does not run CI on a pull request that GitHub Actions opened. Close and reopen this pull request to start it.',
             ...(changed.some((path) => transcribed.some((entry) => entry.from === path)) ? ['- **Update the transcribed files by hand**, following this repo\'s rule for them, or design:check fails.'] : []),
-            '- **Add which screens look different**, with before and after screenshots. With no visible change, an agent merges when CI is green. A visible change goes to the founder.',
+            '- **Add which screens look different**, with before and after screenshots. With no visible change, a maintainer merges when CI is green. A visible change needs a design review first.',
             '',
             `<!-- design-pin-target: ${latest} -->`,
           );

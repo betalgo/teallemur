@@ -48,6 +48,13 @@ is `teallemur` and exposes the `teallemur` binary, plus the earlier
 Releases are semver tags (`v0.1.0`, ...), made by the maintainers. Each one
 adds its notes to [CHANGELOG.md](../CHANGELOG.md).
 
+Every pull request also runs `.github/workflows/pr-text.yml`. It fails when the
+title, description, commit messages or branch name (for this repository's own
+branches) carry an issue-tracker ID such as `ABC-123`; see
+[CONTRIBUTING.md](../CONTRIBUTING.md). The standard names it lets through, such
+as `UTF-8` and `SHA-256`, are listed in `scripts/pr-text-check.ts`, with its
+tests in `tests/pr-text-check.test.ts`. Dependabot's pull requests skip it.
+
 ## Design source
 
 The viewer's tokens, component styles, fonts and mark come from the tool's own
