@@ -10,7 +10,9 @@ Thanks for helping. Bug reports, fixes and improvements are welcome.
   build it.
 - **Security problems:** don't open an issue. Follow [SECURITY.md](SECURITY.md).
 
-Keep each pull request to one topic.
+Keep each pull request to one topic. Every contribution comes in under the
+[contribution terms](#contribution-terms) at the end of this page: read them
+before you send a pull request.
 
 ## Run it locally
 
@@ -57,7 +59,31 @@ other than the design repo that `design-source.json` already names. To connect
 a pull request to an internal ticket, add the pull request's link to the
 ticket, in the tracker.
 
-## Licence
+Don't merge a pull request from someone outside Betalgo unless its
+contribution terms box is ticked.
 
-By sending a contribution, you agree that it is released under this project's
-[MIT licence](LICENSE).
+## Contribution terms
+
+These terms apply to every contribution you send to Teal Lemur: code, docs,
+tests, examples or anything else.
+
+1. **The licence.** Teal Lemur is source-available under the Functional
+   Source License (FSL-1.1-MIT), in [LICENSE](LICENSE). Each version becomes
+   MIT open source two years after its release.
+2. **You keep your copyright.** The copyright in your contribution stays
+   yours.
+3. **You give Betalgo Up Ltd a licence to your contribution.** By
+   contributing, you give Betalgo Up Ltd a permanent, worldwide,
+   non-exclusive, royalty-free and irrevocable licence to use, copy, change,
+   publish, distribute, sublicense and relicense your contribution, under
+   FSL-1.1-MIT, MIT or any other terms Betalgo Up Ltd chooses, including in its
+   hosted service. This licence covers your copyright and any patent of yours
+   that the contribution needs.
+4. **It's yours to give.** You confirm that the contribution is your own work,
+   or that you have the right to submit it on these terms (for example, your
+   employer's permission).
+5. **How to agree.** Tick "I agree to the contribution terms in
+   CONTRIBUTING.md" in the pull request template. A pull request without the
+   tick isn't merged.
+
+Changes by Betalgo itself (its people and its agents) don't need the tick.

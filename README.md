@@ -172,14 +172,22 @@ each release is in the [changelog](CHANGELOG.md).
 ## Contributing
 
 Bug reports and fixes are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to
-get set up. To report a security problem privately, follow
-[SECURITY.md](SECURITY.md).
+get set up and for the terms a contribution comes in under. To report a
+security problem privately, follow [SECURITY.md](SECURITY.md).
 
 ## Licence
 
-Teal Lemur is released under the [MIT licence](LICENSE). The fonts in the
-viewer keep their own SIL Open Font License.
+Teal Lemur is source-available under the Functional Source License
+(FSL-1.1-MIT). In plain words:
+
+- You may use it, change it and host it yourself, for free.
+- You may not sell it as a competing product or hosted service.
+- Each version becomes MIT open source two years after its release.
+
+The exact terms are in [LICENSE](LICENSE).
+
+The fonts in the viewer keep their own SIL Open Font License.
 
 The licence covers the code. It doesn't cover the Teal Lemur name or logo,
-which belong to Betalgo. Please don't use them for a fork or for a service of
-your own.
+which belong to Betalgo Up Ltd. Please don't use them for a fork or for a
+service of your own.

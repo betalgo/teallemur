@@ -3,6 +3,14 @@
 What changed in each release of Teal Lemur, and what readers of its output
 need to update. Releases are semver tags.
 
+## 0.15.0
+
+Contributions come in under the
+[contribution terms](CONTRIBUTING.md#contribution-terms) in CONTRIBUTING. To
+agree to them, tick the box in the pull request template.
+
+Commands, options, the output, the manifest and `check` do not change.
+
 ## 0.14.0
 
 The package installs one command, `teallemur`. The earlier command names,
@@ -55,9 +63,9 @@ not change.
 
 ## 0.13.0
 
-The first public release, under the [MIT licence](LICENSE). It adds a README
-with screenshots, the reference in [docs/](docs/README.md), the example design
-repo [examples/harbor](examples/harbor/), and CONTRIBUTING and SECURITY notes.
+The first public release. It adds a README with screenshots, the reference in
+[docs/](docs/README.md), the example design repo
+[examples/harbor](examples/harbor/), and CONTRIBUTING and SECURITY notes.
 Commands, options, the output, the manifest and `check` do not change.
 
 ## 0.12.1

@@ -13,7 +13,7 @@ describe('pull request text check', () => {
   });
 
   test('lets standard names through', () => {
-    const text = 'UTF-8, ISO-8601, ISO-8859-1, SHA-256, CVE-2025-12345, CWE-79, RFC-9110, GPL-3.0, WCAG-2 and ES-2023';
+    const text = 'UTF-8, ISO-8601, ISO-8859-1, SHA-256, CVE-2025-12345, CWE-79, RFC-9110, GPL-3.0, FSL-1.1-MIT, WCAG-2 and ES-2023';
     assert.deepEqual(ticketIds(text), []);
     for (const prefix of ALLOWED) assert.equal(prefix, prefix.toUpperCase());
   });
