@@ -5,9 +5,6 @@ need to update. Releases are semver tags.
 
 ## 0.15.0
 
-Teal Lemur is source-available under the Functional Source License
-(FSL-1.1-MIT): see [Licence](README.md#licence).
-
 Contributions come in under the
 [contribution terms](CONTRIBUTING.md#contribution-terms) in CONTRIBUTING. To
 agree to them, tick the box in the pull request template.
