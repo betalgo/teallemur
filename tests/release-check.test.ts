@@ -50,7 +50,7 @@ describe('package', () => {
     assert.equal(pkg.private, false);
     assert.equal(pkg.name, 'teallemur');
     assert.deepEqual(pkg.files, ['dist', 'schema']);
-    assert.deepEqual(pkg.bin, { teallemur: 'dist/cli.js', designroom: 'dist/cli.js', 'design-viewer': 'dist/cli.js' });
+    assert.deepEqual(pkg.bin, { teallemur: 'dist/cli.js' });
   });
 
   test('names this repository exactly, as npm provenance requires', () => {

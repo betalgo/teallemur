@@ -23,10 +23,9 @@ describe('the name lives in one module', () => {
     }
   });
 
-  test('package.json is named after the command, installs it, and keeps the earlier commands on the same entry', () => {
+  test('package.json is named after the command and installs that command only', () => {
     assert.equal(pkg.name, COMMAND);
-    assert.equal(pkg.bin[COMMAND], 'dist/cli.js');
-    for (const alias of ['designroom', 'design-viewer']) assert.equal(pkg.bin[alias], pkg.bin[COMMAND], alias);
+    assert.deepEqual(pkg.bin, { [COMMAND]: 'dist/cli.js' });
   });
 
   test('help and messages name the command', () => {

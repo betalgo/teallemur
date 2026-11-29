@@ -1,6 +1,6 @@
 {
   "name": "teallemur",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "description": "Checks design repos of static HTML/CSS screens and builds a static design board, change previews and a hub page.",
   "license": "MIT",
   "author": "Betalgo",
@@ -15,9 +15,7 @@
   "private": false,
   "type": "module",
   "bin": {
-    "teallemur": "dist/cli.js",
-    "designroom": "dist/cli.js",
-    "design-viewer": "dist/cli.js"
+    "teallemur": "dist/cli.js"
   },
   "files": [
     "dist",

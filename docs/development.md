@@ -18,8 +18,7 @@ node dist/cli.js --help
 
 `npm ci` (and installing from a git tag) runs the `prepare` script, which
 bundles the CLI to `dist/cli.js` and the viewer to `dist/viewer/`. The package
-is `teallemur` and exposes the `teallemur` binary, plus the earlier
-`designroom` and `design-viewer` aliases pointing at the same CLI entry file.
+is `teallemur` and exposes one binary, `teallemur`.
 
 - `examples/harbor/` is the example design repo the README shows and tells
   people to copy. A test fails if it stops passing the check.
