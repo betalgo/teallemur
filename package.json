@@ -1,6 +1,6 @@
 {
   "name": "teallemur",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "Checks design repos of static HTML/CSS screens and builds a static design board, change previews and a hub page.",
   "license": "MIT",
   "author": "Betalgo",
