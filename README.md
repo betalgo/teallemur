@@ -12,6 +12,8 @@ Teal Lemur checks it, lays every screen out on one board,<br>
 and gives each change a before-and-after preview anyone can open.
 </p>
 
+Prefer not to run it yourself? [Hosted Teal Lemur](https://teallemur.com) builds your boards and previews for you: 14 days free, no card.
+
 ![A Teal Lemur board: a notes app's screens at phone size, each with a note on what it is for](docs/images/board.png)
 
 ## With Teal Lemur, your team
