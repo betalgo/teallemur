@@ -34,7 +34,7 @@ jobs:
 
   design:
     name: design:check
-    # Company decision 0023: the copied and transcribed design files must match the pinned commit of the
+    # For maintainers: the copied and transcribed design files must match the pinned commit of the
     # private design repo. Pull requests from forks and from Dependabot get no secrets, so they skip it;
     # every push to main, and every pull request from this repo's own branches, runs it.
     if: >-

@@ -1,5 +1,5 @@
 // The LinkedIn templates, transcribed from the design repo's
-// screens/_shared/linkedin-templates.css (founder pick A, 2026-10-25). Shapes
+// screens/_shared/linkedin-templates.css (option A, picked 2026-10-25). Shapes
 // only: nothing of LinkedIn's logo, colours, type or look.
 //
 // Sizes from LinkedIn's help pages (a568217, a549049, a563309, a527229) and
