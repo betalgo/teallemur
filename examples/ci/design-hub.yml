@@ -1,0 +1,121 @@
+# Teal Lemur for several design repos at once: one site with each repo's board and a hub page that
+# lists them. Copy this file to .github/workflows/design-hub.yml in a repo of its own (for example
+# "design-hub"), and list your design repos under `matrix.repository` below.
+#
+# Reading private design repos needs access. Set up one of these in the hub repo's settings:
+#
+# - A token: a fine-grained personal access token with "Contents: Read-only" on the design repos, saved
+#   as the Actions secret DESIGN_REPOS_TOKEN.
+# - Your own GitHub App: an app with "Contents: Read-only", installed on the design repos. Save its
+#   Client ID as the Actions variable DESIGN_APP_CLIENT_ID and a private key as the Actions secret
+#   DESIGN_APP_PRIVATE_KEY. Each job turns them into a token for one repo that expires within the hour.
+#
+# With neither, the run's own token is used, which reads public repos only. The access is for checking
+# the repos out; Teal Lemur itself never signs in, it only reads the checked-out folders.
+#
+# The run uploads the site as the artifact "design-site": download it from the run's page and open it
+# with any static file server. Hosting is up to you; to publish it, add your own deploy step at the end.
+# What the site holds: https://github.com/betalgo/teallemur/blob/main/docs/output.md
+name: Design hub
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 6 * * *' # every day at 06:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-hub
+  cancel-in-progress: true
+
+env:
+  # The Teal Lemur release to run, from npm. Move it on when you want a newer one.
+  TEALLEMUR: teallemur@0.13.1
+  HUB_TITLE: Our designs
+
+jobs:
+  board:
+    name: board for ${{ matrix.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        repository:
+          - your-org/web-design
+          - your-org/app-design
+    steps:
+      - name: Split the repository name
+        id: repo
+        env:
+          REPOSITORY: ${{ matrix.repository }}
+        run: |
+          echo "owner=${REPOSITORY%%/*}" >> "$GITHUB_OUTPUT"
+          echo "name=${REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Make a token from the GitHub App
+        id: app
+        if: vars.DESIGN_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.DESIGN_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DESIGN_APP_PRIVATE_KEY }}
+          owner: ${{ steps.repo.outputs.owner }}
+          repositories: ${{ steps.repo.outputs.name }}
+          permission-contents: read
+
+      - name: Check out ${{ matrix.repository }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ matrix.repository }}
+          token: ${{ steps.app.outputs.token || secrets.DESIGN_REPOS_TOKEN || github.token }}
+          path: design
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      # build checks the design first. When the check fails, it writes an error page instead of the
+      # board and fails the job, and the hub shows that product as an error card.
+      - name: Check and build the board
+        run: npx --yes "$TEALLEMUR" build design --out site
+
+      - name: Upload the board
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: board-${{ strategy.job-index }}
+          path: site
+          if-no-files-found: ignore
+
+  hub:
+    name: hub page
+    needs: board
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download every board
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: board-*
+          merge-multiple: true
+          path: site
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Build the hub page
+        run: npx --yes "$TEALLEMUR" hub --out site --title "$HUB_TITLE"
+
+      - name: Upload the site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: design-site
+          path: site

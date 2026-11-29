@@ -61,8 +61,10 @@ is published to npm as `teallemur`. To make one:
 
 1. In a pull request of its own, set the version with
    `npm version <version> --no-git-tag-version` (it updates `package.json` and
-   `package-lock.json`) and add the release's notes to the top of
-   [CHANGELOG.md](../CHANGELOG.md). Merge it when CI passes.
+   `package-lock.json`), move `TEALLEMUR` in the example workflows in
+   `examples/ci/` to the same version (a test checks it), and add the
+   release's notes to the top of [CHANGELOG.md](../CHANGELOG.md). Merge it
+   when CI passes.
 2. Publish a GitHub release of the merged commit, tagged `v<version>`:
 
    ```sh

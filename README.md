@@ -97,6 +97,38 @@ screens/notes/inbox--empty.html:1: html/missing-title: page has no <title>
 teallemur: 2 errors
 ```
 
+## Run it in GitHub Actions
+
+Two example workflows in [examples/ci](examples/ci/) run these commands for
+you. Copy the one you need. Each run uploads the site as an artifact you can
+download; where you host it is up to you.
+
+- **[design-repo.yml](examples/ci/design-repo.yml)**, for the repo that holds
+  your design. Each pull request gets checked and gets a before-and-after
+  preview, and `main` gets the board. Copy it to `.github/workflows/design.yml`.
+  It needs no secrets.
+- **[design-hub.yml](examples/ci/design-hub.yml)**, for one site with the
+  boards of several design repos and a hub page. Put it in a repo of its own
+  and list your design repos in it.
+
+If those design repos are private, the hub needs read access to them. Set up
+one of these in the hub repo's **Settings → Secrets and variables → Actions**:
+
+- **A token.** Create a
+  [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)
+  for the design repos, with **Contents: Read-only**. Save it as the secret
+  `DESIGN_REPOS_TOKEN`.
+- **Your own GitHub App.**
+  [Register an app](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
+  with **Contents: Read-only** (it needs no webhook, so untick **Active**) and
+  install it on the design repos. Save its Client ID as the variable
+  `DESIGN_APP_CLIENT_ID`, and a private key you generate on its settings page
+  as the secret `DESIGN_APP_PRIVATE_KEY`. Each run turns them into a token
+  that expires within the hour.
+
+Teal Lemur itself never signs in to anything: it only reads the folders the
+workflow checks out.
+
 ## A design repo is just files
 
 ```text

@@ -19,4 +19,6 @@ Also useful:
 - The [agent skill](../skills/teallemur/SKILL.md), for AI agents that design in
   a design repo.
 - The [example design repo](../examples/harbor/), to copy when you start.
+- The [example GitHub Actions workflows](../examples/ci/), to check designs and
+  build boards and previews in CI.
 - The [changelog](../CHANGELOG.md), for what changed in each release.
