@@ -45,8 +45,7 @@ is `teallemur` and exposes the `teallemur` binary, plus the earlier
   `design-board`). It carries no name and does not change in a rename; a test
   fails if it does.
 
-Releases are semver tags (`v0.1.0`, ...), made by the maintainers. Each one
-adds its notes to [CHANGELOG.md](../CHANGELOG.md).
+Releases are made by the maintainers: see [Releases](#releases).
 
 Every pull request also runs `.github/workflows/pr-text.yml`. It fails when the
 title, description, commit messages or branch name (for this repository's own
@@ -54,6 +53,33 @@ branches) carry an issue-tracker ID such as `ABC-123`; see
 [CONTRIBUTING.md](../CONTRIBUTING.md). The standard names it lets through, such
 as `UTF-8` and `SHA-256`, are listed in `scripts/pr-text-check.ts`, with its
 tests in `tests/pr-text-check.test.ts`. Dependabot's pull requests skip it.
+
+## Releases
+
+Each release is a semver version, a `v<version>` tag and a GitHub release, and
+is published to npm as `teallemur`. To make one:
+
+1. In a pull request of its own, set the version with
+   `npm version <version> --no-git-tag-version` (it updates `package.json` and
+   `package-lock.json`) and add the release's notes to the top of
+   [CHANGELOG.md](../CHANGELOG.md). Merge it when CI passes.
+2. Publish a GitHub release of the merged commit, tagged `v<version>`:
+
+   ```sh
+   gh release create v<version> --target <commit on main> --title <version> --notes-file <notes>
+   ```
+
+3. Publishing the release starts `.github/workflows/publish.yml`. It checks
+   that the tag is `v` plus the version in `package.json` and that npm is new
+   enough for trusted publishing, runs the type check and the tests, and runs
+   `npm publish --provenance`. A prerelease version (`1.2.0-rc.1`) goes to the
+   `next` dist-tag; any other version to `latest`.
+
+The job runs in the `npm` environment. npm trusts this workflow through
+[trusted publishing](https://docs.npmjs.com/trusted-publishers), so no npm
+token is stored, and each version carries a provenance statement linking it to
+the workflow run that built it. npm never accepts the same version twice: to
+fix a published release, release the next patch version.
 
 ## Design source
 
