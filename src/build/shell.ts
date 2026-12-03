@@ -62,15 +62,24 @@ export function lockupHtml(markOnPhone: boolean, assets: string): string {
   return `<span class="lockup${markOnPhone ? ' lockup--mark-on-phone' : ''}" title="${escapeHtml(PRODUCT_NAME)}"><img class="mark" src="${escapeHtml(`${assets}${MARK_FILE}`)}" alt=""><span class="wordmark">${escapeHtml(PRODUCT_NAME)}</span></span>`;
 }
 
-export function errorPage(name: string, slug: string, findings: Finding[], commit: CommitInfo | null): string {
+/**
+ * The opening of a CLI-written page's top bar, up to its start: the lockup,
+ * then the product and what the page is. `framed` (a board built with
+ * --framed) leaves the lockup out and uses the slimmer bar.
+ */
+export function topBarStart(name: string, what: string, assets: string, framed: boolean): string {
+  return `<header class="top-bar${framed ? ' top-bar--in-app' : ''}">
+  <div class="top-bar__start">${framed ? '' : lockupHtml(true, assets)}<div class="top-bar__product"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(what)}</span></div></div>`;
+}
+
+export function errorPage(name: string, slug: string, findings: Finding[], commit: CommitInfo | null, framed = false): string {
   const lines = findings.map((f) => escapeHtml(formatFinding(f))).join('\n');
   const built = commit
     ? `<span class="top-bar__meta desktop-only">${escapeHtml(commit.date ? `${dayTime(commit.date)} · ` : '')}<span class="sha">${escapeHtml(shortSha(commit.sha))}</span></span>`
     : '';
   return `${head(`${name} · check failed`, STATIC_CSP, '_viewer/')}
 <body class="dv-body dv-page-error">
-<header class="top-bar">
-  <div class="top-bar__start">${lockupHtml(true, '_viewer/')}<div class="top-bar__product"><strong>${escapeHtml(name)}</strong><span>Check failed</span></div></div>
+${topBarStart(name, 'Check failed', '_viewer/', framed)}
   <span class="top-bar__spacer"></span>
   ${built}
 </header>

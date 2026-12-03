@@ -10,7 +10,7 @@ import { escapeHtml } from '../check/text.ts';
 import type { AssetFile, CommitInfo } from '../model.ts';
 import { count, dayTime, factsText, fileName, shortSha } from '../viewer/format.ts';
 import { iconHtml } from '../viewer/icons.ts';
-import { STATIC_CSP, head, lockupHtml } from './shell.ts';
+import { STATIC_CSP, head, topBarStart } from './shell.ts';
 
 export const FILES_DIR = '_files';
 
@@ -23,6 +23,8 @@ export interface FilesInput {
   boardHref: string;
   /** A preview's short name, for example "PR 12": the files are that pull request's. */
   change?: string | undefined;
+  /** Built with --framed: the top bar leaves out the mark and name. */
+  framed?: boolean;
 }
 
 const e = escapeHtml;
@@ -59,7 +61,7 @@ function rowHtml(file: AssetFile, from: string): string {
 }
 
 export function filesPage(input: FilesInput): string {
-  const { product, commit, files, boardHref, change } = input;
+  const { product, commit, files, boardHref, change, framed = false } = input;
   const folders = byFolder(files);
   const ids = folderIds(folders.map(([folder]) => folder));
   const sha = commit ? shortSha(commit.sha) : '';
@@ -81,8 +83,7 @@ ${list.map((f) => rowHtml(f, from)).join('\n')}
 
   return `${head(`${product.name} · files`, STATIC_CSP, '../_viewer/')}
 <body class="dv-body dv-page-files">
-<header class="top-bar">
-  <div class="top-bar__start">${lockupHtml(true, '../_viewer/')}<div class="top-bar__product"><strong>${e(product.name)}</strong><span>Files</span></div></div>
+${topBarStart(product.name, 'Files', '../_viewer/', framed)}
   <span class="top-bar__spacer"></span>
   <a class="button dv-back" href="${attr(boardHref)}">${iconHtml('back')}<span class="desktop-only">Back to the board</span><span class="phone-only">Board</span></a>
 </header>

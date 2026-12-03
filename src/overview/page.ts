@@ -5,7 +5,7 @@
 
 import { escapeHtml } from '../check/text.ts';
 import type { CommitInfo, Viewport } from '../model.ts';
-import { VIEWER_CSP, head, lockupHtml } from '../build/shell.ts';
+import { VIEWER_CSP, head, topBarStart } from '../build/shell.ts';
 import { count, dayTime, shortSha } from '../viewer/format.ts';
 import { iconHtml } from '../viewer/icons.ts';
 import { ratioText } from './colour.ts';
@@ -58,6 +58,8 @@ export interface OverviewInput {
   components: OverviewPage[];
   /** The board, relative to the overview page. */
   boardHref: string;
+  /** Built with --framed: the top bar leaves out the mark and name. */
+  framed?: boolean;
 }
 
 const e = escapeHtml;
@@ -220,8 +222,7 @@ export function overviewPage(input: OverviewInput): string {
 
   return `${head(`${product.name} · design system`, VIEWER_CSP, '../_viewer/', '<link rel="stylesheet" href="fonts.css">\n')}
 <body class="dv-body dv-page-overview">
-<header class="top-bar">
-  <div class="top-bar__start">${lockupHtml(true, '../_viewer/')}<div class="top-bar__product"><strong>${e(product.name)}</strong><span>Design system</span></div></div>
+${topBarStart(product.name, 'Design system', '../_viewer/', input.framed ?? false)}
   <span class="top-bar__spacer"></span>
   <a class="button dv-back" href="${attr(boardHref)}">${iconHtml('back')}<span class="desktop-only">Back to the board</span><span class="phone-only">Board</span></a>
 </header>

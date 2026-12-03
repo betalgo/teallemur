@@ -14,7 +14,7 @@ declare const TOOL_VERSION: string;
 
 const USAGE = `Usage:
   ${COMMAND} check <repo> [--base <dir>]
-  ${COMMAND} build <repo> --out <dir> [--base <dir>] [--label <text>] [--reviews <file>]
+  ${COMMAND} build <repo> --out <dir> [--base <dir>] [--label <text>] [--reviews <file>] [--framed]
   ${COMMAND} hub --out <dir> --title <text> [--reviews <file>]
   ${COMMAND} --version | --help
 `;
@@ -27,16 +27,26 @@ function say(message: string): void {
 interface Parsed {
   positionals: string[];
   flags: Map<string, string>;
+  /** The valueless options given. */
+  switches: Set<string>;
 }
 
-function parse(args: string[], allowed: string[]): Parsed {
+/** `allowed` options take a value; `switches` are options without one. */
+function parse(args: string[], allowed: string[], switches: string[] = []): Parsed {
   const positionals: string[] = [];
   const flags = new Map<string, string>();
+  const given = new Set<string>();
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? '';
     if (arg.startsWith('--')) {
       const eq = arg.indexOf('=');
       const name = eq < 0 ? arg.slice(2) : arg.slice(2, eq);
+      if (switches.includes(name)) {
+        if (eq >= 0) throw new UsageError(`--${name} takes no value`);
+        if (given.has(name)) throw new UsageError(`--${name} given twice`);
+        given.add(name);
+        continue;
+      }
       if (!allowed.includes(name)) throw new UsageError(`unknown option --${name}`);
       let value: string | undefined;
       if (eq >= 0) value = arg.slice(eq + 1);
@@ -51,7 +61,7 @@ function parse(args: string[], allowed: string[]): Parsed {
       positionals.push(arg);
     }
   }
-  return { positionals, flags };
+  return { positionals, flags, switches: given };
 }
 
 /** The reviews file's list, or null when there is none to show; problems are printed, never fatal. */
@@ -91,7 +101,7 @@ function run(argv: string[]): number {
   }
 
   if (command === 'build') {
-    const { positionals, flags } = parse(rest, ['out', 'base', 'label', 'reviews']);
+    const { positionals, flags, switches } = parse(rest, ['out', 'base', 'label', 'reviews'], ['framed']);
     if (positionals.length !== 1) throw new UsageError('build needs exactly one <repo>');
     const repo = requireDir(positionals[0] ?? '', 'repo');
     const out = flags.get('out');
@@ -107,6 +117,7 @@ function run(argv: string[]): number {
       ...(base === undefined ? {} : { base }),
       ...(label === undefined ? {} : { label }),
       ...(reviews === undefined ? {} : { reviews }),
+      ...(switches.has('framed') ? { framed: true } : {}),
       viewerAssets: fileURLToPath(new URL('./viewer/', import.meta.url)),
     });
     for (const f of result.findings) process.stdout.write(`${formatFinding(f)}\n`);

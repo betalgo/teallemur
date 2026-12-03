@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { RULES } from '../src/check/rules.ts';
-import { PASS, ROOT, cleanup, materialise, parseFindings, readFailFixture, runCli, tempDir } from './helpers.ts';
+import { PASS, ROOT, cleanup, copyPass, materialise, parseFindings, readFailFixture, runCli, tempDir } from './helpers.ts';
 
 after(cleanup);
 
@@ -44,6 +44,28 @@ describe('cli', () => {
     assert.equal(runCli(['check', PASS, '--colour']).status, 2);
     assert.equal(runCli(['build', PASS]).status, 2);
     assert.equal(runCli(['hub', '--out', tempDir()]).status, 2);
+  });
+
+  test('build --framed is an option without a value, given at most once', () => {
+    assert.equal(runCli(['build', PASS, '--out', tempDir(), '--framed']).status, 0);
+    for (const args of [['--framed=yes'], ['--framed=', '--out', tempDir()], ['--framed', '--framed']]) {
+      const r = runCli(['build', PASS, '--out', tempDir(), ...args]);
+      assert.equal(r.status, 2, args.join(' '));
+      assert.match(r.stderr, /Usage:/, args.join(' '));
+    }
+    assert.equal(runCli(['check', PASS, '--framed']).status, 2);
+    assert.equal(runCli(['hub', '--out', tempDir(), '--title', 'Designs', '--framed']).status, 2);
+  });
+
+  test('build --framed combines with --base and --label, and with --reviews', () => {
+    const head = copyPass();
+    const login = join(head, 'screens/auth/login--default.html');
+    writeFileSync(login, `${readFileSync(login, 'utf8')}<!-- revised -->\n`);
+    assert.equal(runCli(['build', head, '--out', tempDir(), '--base', PASS, '--label', 'PR 3: login', '--framed']).status, 0);
+    assert.equal(runCli(['build', head, '--out', tempDir(), '--framed', '--base', PASS]).status, 0);
+    const reviews = join(tempDir(), 'reviews.json');
+    writeFileSync(reviews, '[]');
+    assert.equal(runCli(['build', PASS, '--out', tempDir(), '--reviews', reviews, '--framed']).status, 0);
   });
 
   test('--version prints the package version', () => {
