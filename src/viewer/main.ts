@@ -34,9 +34,11 @@ function mountBoard(ctx: Context, app: HTMLElement): void {
   };
   const setSidebar = (shown: boolean): void => {
     app.dataset.sidebar = shown ? 'shown' : 'hidden';
+    bar.sidebarShown(shown);
     memory.set('sidebar', shown);
   };
   app.dataset.sidebar = memory.get('sidebar', true) ? 'shown' : 'hidden';
+  bar.sidebarShown(app.dataset.sidebar === 'shown');
   bar.screens.addEventListener('click', () => setDrawer(true));
   scrim.addEventListener('click', () => setDrawer(false));
   side.querySelector('[data-drawer-close]')?.addEventListener('click', () => {

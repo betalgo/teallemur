@@ -2,7 +2,7 @@
 
 ```text
 teallemur check <repo> [--base <dir>]
-teallemur build <repo> --out <dir> [--base <dir>] [--label <text>] [--reviews <file>]
+teallemur build <repo> --out <dir> [--base <dir>] [--label <text>] [--reviews <file>] [--framed]
 teallemur hub --out <dir> --title <text> [--reviews <file>]
 teallemur --version | --help
 ```
@@ -45,6 +45,15 @@ the board shows the product's own open pull requests from the
 [reviews file](#reviews-file) in a one-line strip at the top of the wall,
 each linking to its preview; links that do not fit scroll sideways. No strip
 when the product has none.
+
+With `--framed` (no value; boards and previews), every page the build writes
+has a slimmer top bar without the Teal Lemur mark and name: the board, a
+preview and its full board, the design system overview, the Files page and the
+error page. Use it for a board shown inside a page that already shows the
+Teal Lemur name, so the name doesn't show twice. The bar keeps everything
+else: the product name, the screen count, the sizes, search, the **Screens**
+button on phones and a preview's link to its full board. Without it, the bars
+show the mark and name.
 
 If the check finds errors, the build does not write a board. When
 `design.json` still names a usable slug, it writes an error page and a

@@ -1,6 +1,7 @@
 // Top bars: the board's (lockup, product, sizes, search, Screens button)
 // and the size control shared with the focus view: up to four sizes as
 // buttons, more as the Size menu. A board of own sizes has no size control.
+// A board built with --framed has the slimmer bar without the lockup.
 
 import type { Viewport } from '../model.ts';
 import type { Context } from './context.ts';
@@ -102,6 +103,13 @@ export interface BoardBar {
   screens: HTMLButtonElement;
   showSidebar: HTMLButtonElement;
   focusSearch: () => void;
+  /** Tells the bar whether the sidebar is shown, so it can offer the button that shows it. */
+  sidebarShown: (shown: boolean) => void;
+}
+
+/** The bar's classes: centered around the size control when there is one, and slimmer when framed. */
+export function topBarClass(ctx: Context, centered: boolean): string {
+  return `${centered ? 'top-bar top-bar--centered top-bar--board' : 'top-bar'}${ctx.data.framed ? ' top-bar--in-app' : ''}`;
 }
 
 export function boardTopBar(ctx: Context, shown: () => number): BoardBar {
@@ -173,24 +181,41 @@ export function boardTopBar(ctx: Context, shown: () => number): BoardBar {
     if (sizes?.el.classList.contains('switcher')) revealPressed(sizes.el);
   }, 0);
 
-  const el = h(
-    'header',
-    { class: sizes ? 'top-bar top-bar--centered top-bar--board' : 'top-bar' },
+  const framed = ctx.data.framed === true;
+  const start = h(
+    'div',
+    { class: 'top-bar__start' },
+    framed ? null : showSidebar,
+    framed ? null : lockup(true),
     h(
       'div',
-      { class: 'top-bar__start' },
-      showSidebar,
-      lockup(true),
-      h(
-        'div',
-        { class: 'top-bar__product' },
-        h('strong', { text: ctx.data.product.name }),
-        h('span', null, count(states.size, 'screen'), h('span', { class: 'desktop-only', text: ` in ${count(flows.length, 'flow')}` })),
-      ),
+      { class: 'top-bar__product' },
+      h('strong', { text: ctx.data.product.name }),
+      h('span', null, count(states.size, 'screen'), h('span', { class: 'desktop-only', text: ` in ${count(flows.length, 'flow')}` })),
     ),
+  );
+  const el = h(
+    'header',
+    { class: topBarClass(ctx, sizes !== null) },
+    start,
     sizes ? sizes.el : h('span', { class: 'top-bar__spacer' }),
     h('div', { class: 'top-bar__end' }, desk.el, searchButton, screens),
   );
+  // The framed bar drops the product's divider only while the product comes
+  // first, which a hidden button before it would prevent: so there the button
+  // is in the bar only while it shows (the sidebar hidden, on desktop).
+  let sidebarOn = true;
+  const desktop = media('(min-width: 768px)');
+  const placeShowSidebar = (): void => {
+    if (!framed) return;
+    if (!sidebarOn && desktop.matches) start.prepend(showSidebar);
+    else showSidebar.remove();
+  };
+  desktop.addEventListener('change', placeShowSidebar);
+  const sidebarShown = (value: boolean): void => {
+    sidebarOn = value;
+    placeShowSidebar();
+  };
   const focusSearch = (): void => {
     if (media('(max-width: 767px)').matches) {
       searchRow.hidden = false;
@@ -198,5 +223,5 @@ export function boardTopBar(ctx: Context, shown: () => number): BoardBar {
       phone.input.focus();
     } else desk.input.focus();
   };
-  return { el, searchRow, screens, showSidebar, focusSearch };
+  return { el, searchRow, screens, showSidebar, focusSearch, sidebarShown };
 }

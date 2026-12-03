@@ -215,6 +215,11 @@ export interface ViewerData {
    */
   ownSizes?: boolean;
   /**
+   * Built with --framed: for a board shown inside a page that already shows
+   * the tool's name, so the bars leave out the mark and name.
+   */
+  framed?: true;
+  /**
    * A preview, and the full board built with it: the change's short name, for
    * example "PR 12", so downloads say whose file they are.
    */

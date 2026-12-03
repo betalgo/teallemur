@@ -32,6 +32,11 @@ export interface BuildOptions {
    * own). A board shows them as a strip at the top. Ignored for previews.
    */
   reviews?: Review[] | null;
+  /**
+   * For a board shown inside a page that already shows the tool's name:
+   * every page's top bar leaves out the mark and name and is slimmer.
+   */
+  framed?: boolean;
 }
 
 export interface BuildResult {
@@ -48,6 +53,7 @@ export const BOARD_DIR = 'board';
 export class UsageError extends Error {}
 
 export function buildProduct(options: BuildOptions): BuildResult {
+  const framed = options.framed === true;
   const repo = resolve(options.repo);
   const base = options.base === undefined ? undefined : resolve(options.base);
   const check = checkRepo(repo, base === undefined ? {} : { base });
@@ -72,7 +78,7 @@ export function buildProduct(options: BuildOptions): BuildResult {
       findings: check.findings,
     };
     copyViewer(options.viewerAssets, join(dir, VIEWER_DIR));
-    writeFileSync(join(dir, 'index.html'), errorPage(name ?? slug, slug, check.findings, commit));
+    writeFileSync(join(dir, 'index.html'), errorPage(name ?? slug, slug, check.findings, commit, framed));
     writeJson(join(dir, MANIFEST_FILE), manifest);
     return { findings: check.findings, productDir: dir, manifest };
   }
@@ -93,17 +99,19 @@ export function buildProduct(options: BuildOptions): BuildResult {
   const boardHref = base === undefined ? '../' : `../${BOARD_DIR}/`;
   const label = options.label ?? null;
   const change = base === undefined ? undefined : changeName(label);
-  const overview = writeOverview(dir, read(TOKENS_CSS), design, pages, commit, boardHref);
+  const overview = writeOverview(dir, read(TOKENS_CSS), design, pages, commit, boardHref, framed);
   const assets = assetFiles(repo, files);
   if (assets.length > 0) {
     mkdirSync(join(dir, FILES_DIR), { recursive: true });
-    writeFileSync(join(dir, FILES_DIR, 'index.html'), filesPage({ product, commit, files: assets, boardHref, change }));
+    writeFileSync(join(dir, FILES_DIR, 'index.html'), filesPage({ product, commit, files: assets, boardHref, change, framed }));
   }
   const board = boardSections(design, pages, archive, archiveFiles, read, overview ?? undefined, assets, `${FILES_DIR}/`);
   const frames = board.reduce((n, s) => n + s.lines.reduce((m, l) => m + l.cells.length, 0), 0);
   const boardFields = { product, commit, viewports: design.viewports, flows: design.flows, board };
   // Every screen at a size of its own: the board, and a preview, show every page at once.
   const own = ownSizes(pages) ? { ownSizes: true } : {};
+  // Written only when asked for, so other builds' viewer data stays as it was.
+  const frame = framed ? { framed: true as const } : {};
 
   const manifest: Manifest = {
     generator: GENERATOR,
@@ -118,7 +126,7 @@ export function buildProduct(options: BuildOptions): BuildResult {
   };
 
   if (base === undefined) {
-    const data: ViewerData = { kind: 'board', ...boardFields, ...own, roots: { head: '', base: `${BASE_DIR}/` } };
+    const data: ViewerData = { kind: 'board', ...boardFields, ...own, ...frame, roots: { head: '', base: `${BASE_DIR}/` } };
     const reviews = (options.reviews ?? []).filter((r) => r.product === design.slug);
     if (reviews.length > 0) data.reviews = reviews;
     writeFileSync(join(dir, 'index.html'), viewerPage(`${design.name} · design board`, data, ''));
@@ -137,6 +145,7 @@ export function buildProduct(options: BuildOptions): BuildResult {
       kind: 'preview',
       ...boardFields,
       ...own,
+      ...frame,
       change,
       roots: { head: '', base: `${BASE_DIR}/` },
       preview: {
@@ -150,7 +159,7 @@ export function buildProduct(options: BuildOptions): BuildResult {
     };
     writeFileSync(join(dir, 'index.html'), viewerPage(`${label ?? design.name} · design preview`, data, ''));
 
-    const boardData: ViewerData = { kind: 'board', ...boardFields, ...own, change, roots: { head: '../', base: `../${BASE_DIR}/` } };
+    const boardData: ViewerData = { kind: 'board', ...boardFields, ...own, ...frame, change, roots: { head: '../', base: `../${BASE_DIR}/` } };
     mkdirSync(join(dir, BOARD_DIR), { recursive: true });
     writeFileSync(join(dir, BOARD_DIR, 'index.html'), viewerPage(`${design.name} · design board`, boardData, '../'));
 
@@ -183,7 +192,7 @@ function productDir(out: string, slug: string, protect: (string | undefined)[]):
  * product's tokens.css, and returns the board's overview card; null when the
  * product has no tokens.
  */
-function writeOverview(dir: string, tokensCss: string | null, design: DesignJson, pages: PageInfo[], commit: Manifest['commit'], boardHref: string): OverviewCard | null {
+function writeOverview(dir: string, tokensCss: string | null, design: DesignJson, pages: PageInfo[], commit: Manifest['commit'], boardHref: string, framed: boolean): OverviewCard | null {
   if (tokensCss === null) return null;
   const overview = buildOverview(tokensCss);
   if (overview.total === 0) return null;
@@ -198,7 +207,7 @@ function writeOverview(dir: string, tokensCss: string | null, design: DesignJson
   writeFileSync(join(dir, OVERVIEW_DIR, 'fonts.css'), fontFacesCss(overview.fontFaces, aliases));
   writeFileSync(
     join(dir, OVERVIEW_DIR, 'index.html'),
-    overviewPage({ product: { name: design.name, slug: design.slug }, commit, overview, aliases, brand, components, boardHref }),
+    overviewPage({ product: { name: design.name, slug: design.slug }, commit, overview, aliases, brand, components, boardHref, framed }),
   );
   return {
     href: `${OVERVIEW_DIR}/`,

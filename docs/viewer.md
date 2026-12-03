@@ -50,6 +50,12 @@ section or a `Question:` line, and list items such as
 **Downloads.** See [Downloads](downloads.md): a Download button on frames
 whose page names a ready file, and the Files page with every image.
 
+**Inside another page.** A board built with `build --framed` is for a page
+that already shows the Teal Lemur name above it. Its top bars leave out the
+mark and name and are slimmer (52 px; on phones a 48 px first row), with the
+product first; everything else in them stays. See
+[`build`](commands.md#build).
+
 **Design system overview.** Each build makes one page per product from its
 `design-system/tokens.css`, opened from the overview card. It works for any
 naming:

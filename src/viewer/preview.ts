@@ -20,7 +20,7 @@ import { count, dayTime, humanize, shortSha, sizeText } from './format.ts';
 import { frameElement, frameShot } from './frame.ts';
 import { FrameLoader } from './loader.ts';
 import { comparison, type ComparisonState } from './comparison.ts';
-import { revealPressed, sizeControl } from './topbar.ts';
+import { revealPressed, sizeControl, topBarClass } from './topbar.ts';
 import { PageHeights } from './wholepage.ts';
 
 /** The changes and frames whose place a size switch keeps on screen. */
@@ -109,8 +109,8 @@ export function mountPreview(ctx: Context, app: HTMLElement): void {
 
   const topBar = h(
     'header',
-    { class: sizes ? 'top-bar top-bar--centered top-bar--board' : 'top-bar' },
-    h('div', { class: 'top-bar__start' }, lockup(true), h('div', { class: 'top-bar__product' }, h('strong', { text: product.name }), h('span', { text: 'Preview' }))),
+    { class: topBarClass(ctx, sizes !== null) },
+    h('div', { class: 'top-bar__start' }, ctx.data.framed ? null : lockup(true), h('div', { class: 'top-bar__product' }, h('strong', { text: product.name }), h('span', { text: 'Preview' }))),
     sizes ? sizes.el : h('span', { class: 'top-bar__spacer' }),
     h(
       'div',
