@@ -3,6 +3,19 @@
 What changed in each release of Teal Lemur, and what readers of its output
 need to update. Releases are semver tags.
 
+## 0.16.0
+
+`build` has a new option, `--framed`, for a board shown inside a page that
+already shows the Teal Lemur name, so the name doesn't show twice. With it,
+the top bar of every page the build writes (the board, a preview and its full
+board, the design system overview, the Files page and the error page) leaves
+out the Teal Lemur mark and name and is slimmer. The product name, the screen
+count, the sizes, search and the **Screens** button on phones stay. See
+[`build`](docs/commands.md#build).
+
+Without `--framed`, boards and previews look as before, and the manifest and
+`check` do not change.
+
 ## 0.15.0
 
 Contributions come in under the
