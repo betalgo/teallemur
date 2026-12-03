@@ -1,6 +1,6 @@
 {
   "repository": "betalgo/designroom-design",
-  "commit": "117392eb905fc3d0b7dd34f630bab03f35d49f29",
+  "commit": "739d3bbda79c47f460667a75c0011af62425a6b9",
   "files": [
     { "from": "design-system/assets/teallemur-mark.svg", "to": "src/viewer/design/assets/mark.svg" },
     { "from": "design-system/assets/teallemur-mark-16.svg", "to": "src/viewer/design/assets/mark-16.svg" },
