@@ -34,7 +34,7 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "linkedom": "^0.18.13",
+    "linkedom": "^0.18.15",
     "typescript": "7.0.2"
   }
 }
