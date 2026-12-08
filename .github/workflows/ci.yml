@@ -14,9 +14,15 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  node:
+    name: build on Node ${{ matrix.node }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # 24 is the oldest Node that engines.node in package.json accepts.
+        node: ['26.14.0', '24.23.0']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,13 +30,27 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.23.0'
+          node-version: ${{ matrix.node }}
           package-manager-cache: false
 
+      # Both Node versions ship npm 11.
+      - run: npm install --global npm@12.2.3
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  # Pull requests to main need the check named "build" to pass; it stands for every Node version above.
+  build:
+    needs: node
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every Node version passed
+        env:
+          RESULT: ${{ needs.node.result }}
+        run: test "$RESULT" = success
 
   design:
     name: design:check
@@ -49,7 +69,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.23.0'
+          node-version: '26.14.0'
           package-manager-cache: false
 
       - name: Read the design pin
