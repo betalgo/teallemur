@@ -72,10 +72,14 @@ npm install --save-dev teallemur
 ```
 
 Or install a release straight from GitHub, picking its tag from the
-[tags page](https://github.com/betalgo/teallemur/tags):
+[tags page](https://github.com/betalgo/teallemur/tags). npm 12 installs from
+git only when the project allows it, and warns about the package's build step
+until you approve it. These commands work with npm 11 too:
 
 ```sh
+npm config set allow-git=root --location=project     # let this project install from git (in .npmrc)
 npm install --save-dev github:betalgo/teallemur#<tag>
+npm install-scripts approve teallemur                # approve the build step (in package.json)
 ```
 
 ```sh
