@@ -4,6 +4,7 @@
 import { fileURLToPath } from 'node:url';
 import { isDir } from './files.ts';
 import { checkRepo, formatFinding } from './check/index.ts';
+import { isFullSha } from './build/git.ts';
 import { UsageError, buildProduct } from './build/index.ts';
 import { buildHub } from './hub.ts';
 import { COMMAND } from './product.ts';
@@ -14,7 +15,7 @@ declare const TOOL_VERSION: string;
 
 const USAGE = `Usage:
   ${COMMAND} check <repo> [--base <dir>]
-  ${COMMAND} build <repo> --out <dir> [--base <dir>] [--label <text>] [--reviews <file>] [--framed]
+  ${COMMAND} build <repo> --out <dir> [--commit <sha>] [--base <dir> [--base-commit <sha>]] [--label <text>] [--reviews <file>] [--framed]
   ${COMMAND} hub --out <dir> --title <text> [--reviews <file>]
   ${COMMAND} --version | --help
 `;
@@ -77,6 +78,12 @@ function requireDir(path: string, what: string): string {
   return path;
 }
 
+function optionalSha(flags: Map<string, string>, name: string): string | undefined {
+  const sha = flags.get(name);
+  if (sha !== undefined && !isFullSha(sha)) throw new UsageError(`--${name} needs a full commit SHA (40 to 64 lowercase hex characters), not "${sha}"`);
+  return sha;
+}
+
 function run(argv: string[]): number {
   const [command, ...rest] = argv;
   if (command === undefined || command === '--help' || command === '-h' || command === 'help') {
@@ -101,13 +108,16 @@ function run(argv: string[]): number {
   }
 
   if (command === 'build') {
-    const { positionals, flags, switches } = parse(rest, ['out', 'base', 'label', 'reviews'], ['framed']);
+    const { positionals, flags, switches } = parse(rest, ['out', 'commit', 'base', 'base-commit', 'label', 'reviews'], ['framed']);
     if (positionals.length !== 1) throw new UsageError('build needs exactly one <repo>');
     const repo = requireDir(positionals[0] ?? '', 'repo');
     const out = flags.get('out');
     if (out === undefined) throw new UsageError('build needs --out <dir>');
     const base = flags.get('base');
     if (base !== undefined) requireDir(base, '--base');
+    const commit = optionalSha(flags, 'commit');
+    const baseCommit = optionalSha(flags, 'base-commit');
+    if (baseCommit !== undefined && base === undefined) throw new UsageError('--base-commit needs --base <dir>');
     const label = flags.get('label');
     if (base !== undefined && flags.has('reviews')) throw new UsageError('--reviews is for a board; it cannot be combined with --base');
     const reviews = reviewsFrom(flags.get('reviews'));
@@ -115,6 +125,8 @@ function run(argv: string[]): number {
       repo,
       out,
       ...(base === undefined ? {} : { base }),
+      ...(commit === undefined ? {} : { commit }),
+      ...(baseCommit === undefined ? {} : { baseCommit }),
       ...(label === undefined ? {} : { label }),
       ...(reviews === undefined ? {} : { reviews }),
       ...(switches.has('framed') ? { framed: true } : {}),

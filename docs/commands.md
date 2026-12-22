@@ -2,7 +2,7 @@
 
 ```text
 teallemur check <repo> [--base <dir>]
-teallemur build <repo> --out <dir> [--base <dir>] [--label <text>] [--reviews <file>] [--framed]
+teallemur build <repo> --out <dir> [--commit <sha>] [--base <dir> [--base-commit <sha>]] [--label <text>] [--reviews <file>] [--framed]
 teallemur hub --out <dir> --title <text> [--reviews <file>]
 teallemur --version | --help
 ```
@@ -39,6 +39,14 @@ reads.
 - **Preview** (`--base <dir>`): a before/after page for a change, plus the full
   board at head. `--label` is shown in the preview banner, for example
   `PR 12: onboarding options`.
+
+The pages and the manifest show the commit each folder holds, which the build
+reads from git. A folder without git history, such as an unpacked source
+archive, has none to read, so name it: `--commit <sha>` for `<repo>`, and
+`--base-commit <sha>` for the `--base` folder (only together with `--base`).
+Each takes the full SHA: 40 to 64 lowercase hex characters. A commit named this
+way wins over the one git reports. It shows without a date, unless git reports
+the same commit.
 
 With `--reviews <file>` (boards only; it cannot be combined with `--base`),
 the board shows the product's own open pull requests from the
