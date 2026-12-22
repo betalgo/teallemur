@@ -14,7 +14,7 @@ import { buildOverview } from '../overview/tokens.ts';
 import { PRODUCT_NAME } from '../product.ts';
 import { coverFrame, ownSizes } from '../sizes.ts';
 import { FILES_DIR, filesPage } from './files-page.ts';
-import { commitInfo } from './git.ts';
+import { commitOf } from './git.ts';
 import { byOrder, readPage, readPages, type PageInfo } from './pages.ts';
 import { changeName, classify, previewSections } from './preview.ts';
 import { boardSections } from './sections.ts';
@@ -24,6 +24,10 @@ export interface BuildOptions {
   repo: string;
   out: string;
   base?: string;
+  /** Full SHA of the commit repo holds. Default: the one git reports. */
+  commit?: string;
+  /** The same for base. */
+  baseCommit?: string;
   label?: string;
   /** Directory holding the bundled viewer: viewer.js, viewer.css and assets/. */
   viewerAssets: string;
@@ -58,7 +62,7 @@ export function buildProduct(options: BuildOptions): BuildResult {
   const base = options.base === undefined ? undefined : resolve(options.base);
   const check = checkRepo(repo, base === undefined ? {} : { base });
   const files = check.files;
-  const commit = commitInfo(repo);
+  const commit = commitOf(repo, options.commit);
   const screens = files.filter((p) => SCREEN_PATH.test(p)).length;
 
   if (check.findings.length > 0) {
@@ -139,7 +143,7 @@ export function buildProduct(options: BuildOptions): BuildResult {
     const basePages = new Map<string, PageInfo>();
     for (const p of classification.changed) basePages.set(p, readPage(base, p, design));
     const sections = previewSections(design, classification, pages, basePages, board, archive);
-    const baseCommit = commitInfo(base);
+    const baseCommit = commitOf(base, options.baseCommit);
 
     const data: ViewerData = {
       kind: 'preview',
