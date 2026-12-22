@@ -3,6 +3,27 @@
 What changed in each release of Teal Lemur, and what readers of its output
 need to update. Releases are semver tags.
 
+## 0.17.0
+
+`build` has two new options, `--commit <sha>` and `--base-commit <sha>`, that
+name the commits it builds: the repo's, and the `--base` folder's. Use them
+when a folder has no git history, such as an unpacked source archive. Without
+them, a preview of such folders says "Base unknown" and "Head unknown", and a
+board shows no commit. With them, every page that shows a commit, the hub card
+and the manifest show the ones you name. Each takes a full SHA and wins over
+the commit git reports. A commit named this way has no date (`null` in the
+manifest), unless git reports the same commit. See
+[`build`](docs/commands.md#build).
+
+Without the two options, boards, previews and the manifest do not change.
+`check` does not change.
+
+The example GitHub Actions workflows in [examples/ci](examples/ci/) run on
+Node 26. Teal Lemur still runs on Node 24 or later.
+
+The README's steps for installing a release straight from GitHub work with
+npm 12, which installs from git only when the project allows it.
+
 ## 0.16.0
 
 `build` has a new option, `--framed`, for a board shown inside a page that
