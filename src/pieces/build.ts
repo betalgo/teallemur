@@ -89,7 +89,7 @@ export function writeProject(repo: string, dir: string, files: string[], project
 }
 
 /** The project's pages and the files they load, under `dir`. */
-function writePages(repo: string, dir: string, files: string[], project: Project): void {
+export function writePages(repo: string, dir: string, files: string[], project: Project): void {
   for (const p of files.filter(isProjectFile)) copyFile(join(repo, p), join(dir, p));
   for (const page of project.pages) {
     const to = join(dir, page.path);

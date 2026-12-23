@@ -7,6 +7,8 @@ import { checkRepo, formatFinding } from './check/index.ts';
 import { isFullSha } from './build/git.ts';
 import { UsageError, buildProduct } from './build/index.ts';
 import { buildHub } from './hub.ts';
+import { BROWSER_VARIABLE, findBrowser } from './look/browser.ts';
+import { look } from './look/index.ts';
 import { COMMAND } from './product.ts';
 import { readReviews, type Review } from './reviews.ts';
 
@@ -16,6 +18,7 @@ declare const TOOL_VERSION: string;
 const USAGE = `Usage:
   ${COMMAND} check <repo> [--base <dir>]
   ${COMMAND} build <repo> --out <dir> [--commit <sha>] [--base <dir> [--base-commit <sha>]] [--label <text>] [--reviews <file>] [--framed]
+  ${COMMAND} look <repo> --out <dir> [--compare <dir>] [--only <name,name>]
   ${COMMAND} hub --out <dir> --title <text> [--reviews <file>]
   ${COMMAND} --version | --help
 `;
@@ -84,7 +87,7 @@ function optionalSha(flags: Map<string, string>, name: string): string | undefin
   return sha;
 }
 
-function run(argv: string[]): number {
+async function run(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   if (command === undefined || command === '--help' || command === '-h' || command === 'help') {
     process.stdout.write(USAGE);
@@ -145,6 +148,36 @@ function run(argv: string[]): number {
     return 0;
   }
 
+  if (command === 'look') {
+    const { positionals, flags } = parse(rest, ['out', 'compare', 'only']);
+    if (positionals.length !== 1) throw new UsageError('look needs exactly one <repo>');
+    const repo = requireDir(positionals[0] ?? '', 'repo');
+    const out = flags.get('out');
+    if (out === undefined) throw new UsageError('look needs --out <dir>');
+    const compare = flags.get('compare');
+    if (compare !== undefined) requireDir(compare, '--compare');
+    const only = flags.get('only')?.split(',').map((s) => s.trim()).filter(Boolean);
+    const browser = findBrowser();
+    if (browser === null) {
+      const named = process.env[BROWSER_VARIABLE];
+      say(named ? `${BROWSER_VARIABLE} names ${named}, which isn't there` : `no browser found to take pictures with; install Chrome, Edge or Chromium, or name one in ${BROWSER_VARIABLE}`);
+      return 2;
+    }
+    const r = await look({ repo, out, ...(compare === undefined ? {} : { compare }), ...(only ? { only } : {}) }, browser);
+    for (const f of r.findings) process.stdout.write(`${formatFinding(f)}\n`);
+    if (r.findings.length > 0) {
+      say(`${r.findings.length} error${r.findings.length === 1 ? '' : 's'}; no pictures taken`);
+      return 1;
+    }
+    for (const p of r.problems) process.stdout.write(`${p}\n`);
+    for (const c of r.compared) if (!c.same) process.stdout.write(`${c.name}: ${c.text}\n`);
+    const pictures = `${r.pictures.length} picture${r.pictures.length === 1 ? '' : 's'}`;
+    if (r.long.length > 0) say(`longer than its window, which is right for a page that scrolls and wrong for an image: ${r.long.join('; ')}`);
+    if (compare !== undefined) say(`${r.compared.filter((c) => c.same).length} of ${pictures} the same as in ${compare}`);
+    say(`${pictures} saved in ${out}${r.problems.length === 0 ? '; nothing is cut off. Now look at them' : `; ${r.problems.length} thing${r.problems.length === 1 ? '' : 's'} to fix`}`);
+    return r.problems.length > 0 || r.compared.some((c) => !c.same) ? 1 : 0;
+  }
+
   if (command === 'hub') {
     const { positionals, flags } = parse(rest, ['out', 'title', 'reviews']);
     if (positionals.length > 0) throw new UsageError('hub takes no positional arguments');
@@ -166,7 +199,7 @@ function run(argv: string[]): number {
 }
 
 try {
-  process.exitCode = run(process.argv.slice(2));
+  process.exitCode = await run(process.argv.slice(2));
 } catch (e) {
   if (e instanceof UsageError) {
     say(`${e.message}\n`);

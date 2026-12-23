@@ -45,7 +45,7 @@ declare module 'node:fs' {
   export function existsSync(path: string): boolean;
   export function mkdirSync(path: string, options?: { recursive?: boolean }): string | undefined;
   export function mkdtempSync(prefix: string): string;
-  export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void;
+  export function rmSync(path: string, options?: { recursive?: boolean; force?: boolean; maxRetries?: number; retryDelay?: number }): void;
   export function copyFileSync(from: string, to: string): void;
   export function cpSync(from: string, to: string, options?: { recursive?: boolean }): void;
   export function realpathSync(path: string): string;
@@ -53,6 +53,7 @@ declare module 'node:fs' {
 
 declare module 'node:path' {
   export const sep: string;
+  export const delimiter: string;
   export function join(...parts: string[]): string;
   export function resolve(...parts: string[]): string;
   export function relative(from: string, to: string): string;
@@ -62,6 +63,7 @@ declare module 'node:path' {
 
 declare module 'node:url' {
   export function fileURLToPath(url: string | URL): string;
+  export function pathToFileURL(path: string): URL;
 }
 
 declare module 'node:os' {
@@ -87,6 +89,13 @@ declare module 'node:child_process' {
   }
   export function execFileSync(file: string, args: string[], options: ExecOptions): string;
   export function execFileSync(file: string, args: string[], options: ExecBufferOptions): NodeBuffer;
+  interface ChildProcess {
+    exitCode: number | null;
+    kill(): boolean;
+    on(event: 'exit', listener: () => void): void;
+    on(event: 'error', listener: (error: Error) => void): void;
+  }
+  export function spawn(file: string, args: string[], options: { stdio: 'ignore' }): ChildProcess;
   export function spawnSync(file: string, args: string[], options: ExecOptions): SpawnResult;
 }
 
