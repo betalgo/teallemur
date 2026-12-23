@@ -262,7 +262,7 @@ function expand(nodes: Node[], scopes: Scope[], stack: string[], x: Expansion): 
     else if (n.kind === 'value') {
       const v = lookup(n.path, scopes, x.read);
       if (v === undefined || v === null) {
-        if (!n.optional) x.problem(piece, n.offset, 'pieces/missing-word', `nothing is called {{${n.path}}}; add it to content.json, or write {{${n.path}?}} if it may be missing`);
+        if (!n.optional) x.problem(piece, n.offset, 'pieces/missing-word', `nothing is called {{${n.path}}}; ${stack.length > 1 ? `a part sees only the content and what its <piece> tag gives it, so give it ${n.path}="…"` : 'add it to content.json'}, or write {{${n.path}?}} if it may be missing`);
       } else if (typeof v === 'object') {
         x.problem(piece, n.offset, 'pieces/missing-word', `{{${n.path}}} is ${Array.isArray(v) ? 'a list' : 'a group'}, not a word or number`);
       } else {

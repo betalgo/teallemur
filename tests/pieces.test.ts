@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { checkRepo } from '../src/check/index.ts';
@@ -173,6 +173,35 @@ describe('a repo written as pieces', () => {
     const p = project(PIECES);
     assert.deepEqual(page(p, 'sign-in--normal--desktop--en').details, { Purpose: 'Lets a customer into Corner Café' });
     assert.deepEqual(page(p, 'sign-in--wrong--desktop--en').details, { Purpose: 'Lets a customer into Corner Café', Note: 'The email stays, the password is emptied' });
+  });
+
+  test('a version can be for some groups only', () => {
+    const repo = copyPass(PIECES);
+    const design = JSON.parse(readFileSync(join(repo, 'design.json'), 'utf8')) as Record<string, any>;
+    design.versions.device.groups = ['pages'];
+    delete design.pieces.poster.only;
+    design.versions.format = { label: 'Format', options: { a2: 'A2', a4: 'A4' }, groups: ['posters'] };
+    design.pieces.poster.size = { a2: [600, 800], a4: [300, 400] };
+    writeFileSync(join(repo, 'design.json'), JSON.stringify(design));
+    const p = project(repo);
+    assert.deepEqual(p.pages.filter((x) => x.piece === 'poster').map((x) => [x.path, x.width]), [['pages/poster--normal--en--a2.html', 600], ['pages/poster--normal--en--a4.html', 300], ['pages/poster--normal--es--a2.html', 600], ['pages/poster--normal--es--a4.html', 300]]);
+    assert.doesNotMatch(page(p, 'poster--normal--en--a2').html, /data-device/);
+    assert.equal(p.pages.filter((x) => x.piece === 'home').length, 8);
+  });
+
+  test('files to hand out and media templates go with the option they are for', () => {
+    const repo = copyPass(PIECES);
+    const design = JSON.parse(readFileSync(join(repo, 'design.json'), 'utf8')) as Record<string, any>;
+    mkdirSync(join(repo, 'design-system/assets'), { recursive: true });
+    cpSync(join(repo, 'assets/cup.svg'), join(repo, 'design-system/assets/cup.svg'));
+    design.pieces.poster.download = { en: 'design-system/assets/cup.svg' };
+    design.pieces.poster.frame = 'linkedin-feed-post';
+    design.pieces['sign-in'].states.wrong.download = ['design-system/assets/cup.svg'];
+    writeFileSync(join(repo, 'design.json'), JSON.stringify(design));
+    const p = project(repo);
+    assert.deepEqual(['en', 'es'].map((o) => page(p, `poster--normal--desktop--${o}`).downloads?.map((d) => [d.path, d.format])), [[['design-system/assets/cup.svg', 'SVG']], undefined]);
+    assert.equal(page(p, 'poster--normal--desktop--es').frame, 'linkedin-feed-post');
+    assert.deepEqual(['normal', 'wrong'].map((s) => page(p, `sign-in--${s}--phone--en`).downloads?.length), [undefined, 1]);
   });
 
   test('a problem in a part is reported once, in the part', () => {

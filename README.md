@@ -167,6 +167,15 @@ A screen is a normal web page that uses your tokens and components:
 
 To start your own, copy [`examples/harbor`](examples/harbor/).
 
+### Or write shared things once
+
+In a repo [written as pieces](skills/teallemur/pieces.md), a word, a colour, a
+button or a logo is written once, and Teal Lemur makes every page from it. It
+suits any kind of design: an app, a poster, posts for five sites. People click
+through the result, follow a story on a map, and see each update as a short list
+of changes instead of a pile of changed pages. Copy
+[`examples/corner-cafe`](examples/corner-cafe/) to start.
+
 ## Learn more
 
 The [docs](docs/README.md) cover the design repo layout, every check rule,

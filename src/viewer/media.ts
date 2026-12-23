@@ -15,7 +15,7 @@ import { mediaDownload } from './downloads.ts';
 import { copyButton, frameShot } from './frame.ts';
 import type { FrameLoader } from './loader.ts';
 
-type Width = 'desktop' | 'phone';
+export type Width = 'desktop' | 'phone';
 
 /** What covers the image is named in the middle; a small icon goes unnamed and the key says what it is. */
 const COVER_NAMES: Partial<Record<string, string>> = { photo: 'Photo', logo: 'Logo' };
@@ -46,13 +46,18 @@ function label(name: string, detail: string): HTMLElement {
   return h('span', { class: 'frame__label' }, h('b', { text: name }), h('i', { text: ` · ${detail}` }));
 }
 
+/** The page to draw: its address, and what to call it. */
+export interface Shown {
+  src: string;
+  title: string;
+}
+
 /** The page at its upload size in `box`, scaled as if `box` were `width` px wide, and loaded lazily. */
-function pageView(ctx: Context, cell: Cell, page: Size, loader: FrameLoader, box: HTMLElement, width: number, place: { left?: string; top?: string } = {}): HTMLElement {
+function pageView(shown: Shown, page: Size, loader: FrameLoader, box: HTMLElement, width: number, place: { left?: string; top?: string } = {}): HTMLElement {
   const view = h('div', { class: 'dv-view', style: { width: px(page.width), height: px(page.height), ...place } });
   loader.scale(box, width);
-  const src = ctx.url(cell);
   loader.observe(view, () =>
-    h('iframe', { class: 'dv-iframe', attrs: { src, title: cell.label, width: page.width, height: page.height, tabindex: -1, 'aria-hidden': 'true' } }),
+    h('iframe', { class: 'dv-iframe', attrs: { src: shown.src, title: shown.title, width: page.width, height: page.height, tabindex: -1, 'aria-hidden': 'true' } }),
   );
   return view;
 }
@@ -78,7 +83,7 @@ function safeCorner(points: string, upload: Size): Partial<Record<string, string
 }
 
 /** The image area, with the page in it; when the image is cut, the dashed lines where the cut falls. */
-function imageArea(ctx: Context, cell: Cell, t: MediaTemplate, s: Shape, placed: Placement, page: Size, loader: FrameLoader): HTMLElement {
+function imageArea(shown: Shown, t: MediaTemplate, s: Shape, placed: Placement, page: Size, loader: FrameLoader): HTMLElement {
   const { area, image, cut } = placed;
   const safe = t.safe && t.upload ? { points: t.safe, upload: t.upload } : null;
   const el = h('span', {
@@ -87,7 +92,7 @@ function imageArea(ctx: Context, cell: Cell, t: MediaTemplate, s: Shape, placed:
     style: { ...at(area), ...(safe ? safeCorner(safe.points, safe.upload) : {}) },
   });
   const place = { left: pct((image.x - area.x) / area.w), top: pct((image.y - area.y) / area.h) };
-  el.append(pageView(ctx, cell, page, loader, el, (page.width * area.w) / image.w, place));
+  el.append(pageView(shown, page, loader, el, (page.width * area.w) / image.w, place));
   if (safe) el.append(safeArea(safe.points, safe.upload), h('span', { class: 'mark-label mark-label--safe', text: 'Safe area' }));
   if (cut) {
     const [a, b] = cut.axis === 'y' ? ['top', 'bottom'] : ['left', 'right'];
@@ -97,13 +102,13 @@ function imageArea(ctx: Context, cell: Cell, t: MediaTemplate, s: Shape, placed:
 }
 
 /** What a feed cuts off: the whole image, faint and hatched under the image area, with how much is cut at each end. */
-function cutOff(ctx: Context, cell: Cell, placed: Placement, page: Size, loader: FrameLoader): HTMLElement | null {
+function cutOff(shown: Shown, placed: Placement, page: Size, loader: FrameLoader): HTMLElement | null {
   const { area, image, cut } = placed;
   if (!cut) return null;
   const el = h('span', { class: 'outline__shape outline__cut', attrs: { 'data-at': 'cut' }, style: at(image) });
   // The cut box is the whole image, so the page scales with its width. As
   // `.media`, the design's faint image under the hatch.
-  const view = pageView(ctx, cell, page, loader, el, page.width);
+  const view = pageView(shown, page, loader, el, page.width);
   view.classList.add('media');
   el.append(view);
   // Each label sits in the middle of its cut part, placed as a share of the
@@ -120,8 +125,8 @@ function cutOff(ctx: Context, cell: Cell, placed: Placement, page: Size, loader:
   return el;
 }
 
-/** One of the in-context frames: the outline at desktop or phone width, with the page in it. */
-function inContext(ctx: Context, cell: Cell, t: MediaTemplate, width: Width, page: Size, loader: FrameLoader): HTMLElement {
+/** A template's outline at desktop or phone width, with the page in it, and its proportions. */
+export function outlineWith(shown: Shown, t: MediaTemplate, width: Width, page: Size, loader: FrameLoader): { el: HTMLElement; width: number; height: number } {
   const o: Outline = t[width];
   const placed = placeImage(t, o, page);
   const outline = h('div', {
@@ -131,8 +136,8 @@ function inContext(ctx: Context, cell: Cell, t: MediaTemplate, width: Width, pag
   });
   for (const s of placed.shapes) {
     if (isImageArea(s)) {
-      const cut = cutOff(ctx, cell, placed, page, loader);
-      const area = imageArea(ctx, cell, t, s, placed, page, loader);
+      const cut = cutOff(shown, placed, page, loader);
+      const area = imageArea(shown, t, s, placed, page, loader);
       // Cut at the sides, the image reaches over the columns beside the post,
       // which are drawn later: lift it over them so both cut parts show.
       if (placed.cut?.axis === 'x') for (const el of [cut, area]) el?.style.setProperty('z-index', '1');
@@ -150,14 +155,20 @@ function inContext(ctx: Context, cell: Cell, t: MediaTemplate, width: Width, pag
       ),
     );
   }
+  return { el: outline, width: o.width, height: placed.height };
+}
+
+/** One of the in-context frames of a board. */
+function inContext(ctx: Context, cell: Cell, t: MediaTemplate, width: Width, page: Size, loader: FrameLoader): HTMLElement {
+  const outline = outlineWith({ src: ctx.url(cell), title: cell.label }, t, width, page, loader);
   const shot = h(
     'div',
     {
       class: `frame__shot dv-shot${ctx.isSelected(cell) ? ' is-selected' : ''}`,
-      style: { 'aspect-ratio': `${o.width} / ${placed.height}` },
+      style: { 'aspect-ratio': `${outline.width} / ${outline.height}` },
       attrs: frameData(cell),
     },
-    outline,
+    outline.el,
   );
   const open = h('button', { class: 'dv-frame-open', attrs: { type: 'button', 'aria-label': `Open ${cell.label} (${width}, in context)` } });
   open.addEventListener('click', () => ctx.focus(cell, open));

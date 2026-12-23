@@ -3,12 +3,14 @@
 // can be used. A click on a button in a design goes where the design says it
 // leads. A story can be played: the pages follow each other by themselves.
 
-import type { Lead, ProjectChange, ProjectData, ProjectMap, ProjectPage, ProjectPiece } from '../model.ts';
+import { mediaTemplate } from '../media/templates.ts';
+import type { AssetFile, Lead, ProjectChange, ProjectData, ProjectMap, ProjectPage, ProjectPiece } from '../model.ts';
 import { debounce, h, icon, lockup, media, px, usingKeyboard } from './dom.ts';
-import { count, day, prNumber } from './format.ts';
+import { bytesText, count, day, fileName, pixelText, prNumber } from './format.ts';
 import { overlayStage, type ComparisonState } from './comparison.ts';
 import { fitScale, minColumn } from './layout.ts';
 import { FrameLoader } from './loader.ts';
+import { outlineWith, type Width } from './media.ts';
 import { asItIs, doorSizes, offered, pageFor, placeHash, readPlace, readStep, search, stepName, stepOf, walkSteps, type DoorSize, type Place, type Versions, type Walk } from './places.ts';
 import { MAX_SIZE_BUTTONS, optionMenu } from './sizemenu.ts';
 import { button, goesTo, storyMap, type StoryMap } from './story-map.ts';
@@ -206,9 +208,10 @@ class ProjectViewer {
     const lacks = (v: string, o: string): boolean => !only.get(v)?.has(o);
     let main: HTMLElement | null = null;
     const menus: HTMLElement[] = [];
-    this.data.versions.forEach((v, i) => {
-      if (v.options.length < 2) return;
-      const current = shown[v.id] ?? '';
+    // A version none of these designs comes in has no control: a poster has no phone and desktop.
+    const here = this.data.versions.filter((v) => v.options.length > 1 && [...(only.get(v.id) ?? [])].some(Boolean));
+    here.forEach((v, i) => {
+      const current = shown[v.id] ?? this.versions[v.id] ?? '';
       if (i === 0 && v.options.length <= MAX_SIZE_BUTTONS) {
         main = h('div', { class: 'switcher', attrs: { role: 'group', 'aria-label': v.label } });
         for (const o of v.options) {
@@ -556,7 +559,7 @@ class ProjectViewer {
   /** The versions a page shows because its design doesn't come in the ones picked, for example "Desktop". */
   private instead(page: ProjectPage): string {
     if (this.piece(page.piece)?.part) return '';
-    const other = this.data.versions.filter((v) => page.versions[v.id] !== this.versions[v.id]);
+    const other = this.data.versions.filter((v) => page.versions[v.id] !== undefined && page.versions[v.id] !== this.versions[v.id]);
     return other.map((v) => v.options.find((o) => o.id === page.versions[v.id])?.name ?? '').join(', ');
   }
 
@@ -727,7 +730,7 @@ class ProjectViewer {
 
   // -------------------------------------------------------------- a design
 
-  private design(at: { piece: string; state: string; walk?: Walk }): void {
+  private design(at: { piece: string; state: string; walk?: Walk; on?: Width }): void {
     const piece = this.piece(at.piece);
     const page = pageFor(this.data, at.piece, at.state, this.versions);
     if (!piece || !page) return;
@@ -738,7 +741,7 @@ class ProjectViewer {
     const over = map ? [{ text: map.name, href: this.link({ view: 'map', map: map.id }) }] : group ? [{ text: group.title, href: this.link({ view: 'group', group: group.id }) }] : [];
     const crumbs = this.crumbs([{ text: this.data.product.name, href: this.link({ view: 'project' }) }, ...over], piece.name);
     const bar = this.bar(crumbs, main, ...menus);
-    const info = this.info(piece, at.state, page);
+    const info = this.info(piece, at.state, page, at.on);
 
     // From one design to the next the window stays, so the design changes without a flash.
     if (this.window) {
@@ -760,6 +763,7 @@ class ProjectViewer {
     this.app.querySelector('.play-bar')?.remove();
     if (walk) this.app.append(this.playBar(walk));
     this.window.show(page, piece.name, () => walk && this.walkOn(walk));
+    this.window.showOn(page, piece.name, at.on);
   }
 
   /** In a preview: which of the update's changes show on this design. */
@@ -770,7 +774,43 @@ class ProjectViewer {
     return h('section', { class: 'info__part' }, h('h2', { text: this.now ? 'What the update changes here' : 'What this update changed here' }), h('ul', { class: 'dv-here' }, ...here.map(({ text, i }) => h('li', null, h('a', { text, attrs: { href: placeHash({ view: 'update', change: i }, this.versions) } })))));
   }
 
-  private info(piece: ProjectPiece, state: string, page: ProjectPage): HTMLElement {
+  /** An image can be seen on its own, or as the site it is made for shows it. */
+  private whereShown(piece: string, state: string, page: ProjectPage, on: Width | undefined): HTMLElement | null {
+    const template = mediaTemplate(page.frame);
+    if (!template) return null;
+    const ways: [Width | undefined, string][] = [[undefined, 'On its own'], ['desktop', `${template.name}, on a computer`], ['phone', `${template.name}, on a phone`]];
+    return h(
+      'ul',
+      { class: 'pick-list' },
+      ...ways.map(([way, text]) => {
+        const pick = h('button', { class: 'pick', attrs: { type: 'button', 'aria-pressed': String(way === on), 'data-key': `on:${way ?? ''}` } }, h('span', { class: 'pick__name', text }));
+        pick.addEventListener('click', () => {
+          window.history.replaceState(null, '', this.link({ view: 'design', piece, state, ...(way ? { on: way } : {}) }));
+          this.render();
+        });
+        return h('li', null, pick);
+      }),
+    );
+  }
+
+  /** The finished files, exactly as they are in the project's files. */
+  private downloads(files: AssetFile[] | undefined): HTMLElement | null {
+    if (!files || files.length === 0) return null;
+    return h(
+      'ul',
+      { class: 'dv-downloads' },
+      ...files.map((f) =>
+        h(
+          'li',
+          null,
+          h('a', { class: 'button', attrs: { href: `${this.now ? '_base/' : ''}${f.path.split('/').map(encodeURIComponent).join('/')}`, download: fileName(f.path), 'data-download': f.path } }, icon('download'), `Download ${f.format}`),
+          h('span', { text: [pixelText(f), bytesText(f.bytes)].filter(Boolean).join(' · ') }),
+        ),
+      ),
+    );
+  }
+
+  private info(piece: ProjectPiece, state: string, page: ProjectPage, on: Width | undefined): HTMLElement {
     const step = stepOf({ piece: piece.id, state });
     const [one] = this.data.word;
     const part = (title: string, body: HTMLElement | null): HTMLElement | null => (body ? h('section', { class: 'info__part' }, h('h2', { text: title }), body) : null);
@@ -783,7 +823,7 @@ class ProjectViewer {
     const toPieces = (ids: string[]): HTMLElement | null =>
       ids.length === 0 ? null : h('ul', { class: 'parts' }, ...ids.map((id) => h('li', null, h('a', { text: this.piece(id)?.name ?? id, attrs: { href: this.designLink(id) } }))));
 
-    const missing = piece.part ? [] : this.data.versions.filter((v) => page.versions[v.id] !== this.versions[v.id]);
+    const missing = piece.part ? [] : this.data.versions.filter((v) => page.versions[v.id] !== undefined && page.versions[v.id] !== this.versions[v.id]);
     const name = (v: ProjectData['versions'][number], id: string | undefined): string => v.options.find((o) => o.id === id)?.name ?? '';
     const states =
       piece.states.length < 2
@@ -811,6 +851,8 @@ class ProjectViewer {
       this.changesHere(piece.id),
       ...missing.map((v) => h('section', { class: 'info__part' }, h('p', { class: 'notice' }, h('span', { class: 'notice__text', text: `There is no ${name(v, this.versions[v.id])} version of this ${one}. This is ${name(v, page.versions[v.id])}.` })))),
       part('State', states),
+      part('Where you see it', this.whereShown(piece.id, state, page, on)),
+      part('Download', this.downloads(page.downloads)),
       part('Where its buttons lead', rows(sameOnce(page.leads))),
       part('Details', facts),
       part('What comes before and after', rows(nearby)),
@@ -884,6 +926,7 @@ class DesignWindow {
 
   close(): void {
     this.sizer?.disconnect();
+    this.context?.loader.clear();
   }
 
   /** Shows a page; `ready` is called once it is there. */
@@ -927,6 +970,23 @@ class DesignWindow {
   }
 
   private ready: () => void = () => undefined;
+  private context: { el: HTMLElement; loader: FrameLoader; width: number; height: number } | null = null;
+
+  /** Shows an image in the outline of the site it is for, instead of on its own. */
+  showOn(page: ProjectPage, name: string, on: Width | undefined): void {
+    this.context?.loader.clear();
+    this.context?.el.remove();
+    this.context = null;
+    const template = on && mediaTemplate(page.frame);
+    this.stage.classList.toggle('is-on-site', !!template);
+    if (!template) return;
+    const loader = new FrameLoader(null, '300px');
+    const outline = outlineWith({ src: page.path, title: name }, template, on, page, loader);
+    const el = h('div', { class: 'frame__shot dv-shot dv-use__site' }, outline.el);
+    this.stage.append(h('figure', { class: 'frame dv-use__context' }, el));
+    this.context = { el: el.parentElement as HTMLElement, loader, width: outline.width, height: outline.height };
+    this.fit();
+  }
 
   /** Rings the button that leads to a step, bringing it into view first; null takes the ring away. */
   ring(step: string | null): void {
@@ -958,6 +1018,12 @@ class DesignWindow {
     // On phones the page scrolls, so only the width counts.
     const tall = media(PHONE).matches ? Infinity : this.stage.clientHeight - room('padding-top', 'padding-bottom');
     if (w <= 0) return;
+    if (this.context) {
+      const fit = fitScale(this.context.width, this.context.height, w, tall);
+      const shot = this.context.el.firstElementChild as HTMLElement;
+      shot.style.width = px(this.context.width * fit);
+      shot.style.height = px(this.context.height * fit);
+    }
     const scale = fitScale(width, height, w, tall);
     this.shot.style.width = px(width * scale);
     this.shot.style.height = px(height * scale);

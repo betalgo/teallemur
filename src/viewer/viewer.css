@@ -479,6 +479,9 @@
 .dv-use__shot { aspect-ratio: auto; }
 .dv-use__frame { position: absolute; left: 0; top: 0; display: block; border: 0; transform-origin: 0 0; }
 .dv-use__frame.is-coming { visibility: hidden; }
+.dv-use.is-on-site > .frame:not(.dv-use__context) { display: none; }
+.dv-downloads { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dv-downloads li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--color-ink-faint); font-size: 13px; }
 .dv-lead-note { display: block; margin-top: 2px; color: var(--color-ink-faint); font-size: 13px; }
 
 @media (max-width: 767px) {

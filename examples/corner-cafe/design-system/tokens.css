@@ -1,0 +1,19 @@
+:root {
+  /* Grounds */
+  --paper: #fbf5ea;
+  --card: #fffdf8;
+  --ink: #2a1d16;
+
+  /* Text on paper */
+  --ink-soft: #6b564a;
+  /* Text on ink */
+  --cream: #f4e6d0;
+
+  /* The one thing to press or to notice */
+  --berry: #a12a3e;
+
+  --line: #e6d9c5;
+
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-text: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}

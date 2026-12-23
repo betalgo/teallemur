@@ -139,6 +139,8 @@ export class Browser {
     this.tabs.set(String(sessionId), tab);
     await tab.send('Page.enable');
     await tab.send('Page.setLifecycleEventsEnabled', { enabled: true });
+    // What moves by a script shows its still, so a picture is the same every time.
+    await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     return tab;
   }
 

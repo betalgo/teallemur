@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { parseHTML } from 'linkedom';
@@ -205,6 +205,23 @@ describe('the project viewer', () => {
     open(built(), '#/logo');
     assert.deepEqual([...(info('Used in')?.querySelectorAll('a') ?? [])].map((a) => a.textContent), ['Sign in', 'Home', 'Window poster']);
     assert.equal(app.querySelector('.switcher, .size-menu'), null);
+  });
+
+  test('an image has its file to download, and shows in the outline of its site', () => {
+    const repo = copyPass(PIECES);
+    const design = JSON.parse(readFileSync(join(repo, 'design.json'), 'utf8')) as Record<string, any>;
+    mkdirSync(join(repo, 'design-system/assets'), { recursive: true });
+    writeFileSync(join(repo, 'design-system/assets/order ahead.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"/>');
+    Object.assign(design.pieces.poster, { download: 'design-system/assets/order ahead.svg', frame: 'linkedin-feed-post' });
+    writeFileSync(join(repo, 'design.json'), JSON.stringify(design));
+    open(built({ repo }), '#/poster');
+    const link = app.querySelector('.dv-downloads a');
+    assert.deepEqual([link?.textContent, link?.getAttribute('href'), link?.getAttribute('download')], ['Download SVG', 'design-system/assets/order%20ahead.svg', 'order ahead.svg']);
+    click('.pick', 'LinkedIn feed post, on a phone');
+    assert.match(win.location.hash, /on=phone/);
+    assert.equal(app.querySelector('.outline')?.getAttribute('data-outline'), 'linkedin-feed-post-phone');
+    click('.pick', 'On its own');
+    assert.equal(app.querySelector('.outline'), null);
   });
 
   test('nothing in the viewer approves, edits or decides', () => {

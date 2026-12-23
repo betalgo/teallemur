@@ -25,6 +25,31 @@ Rule IDs are stable; new rules get new IDs.
 | `explorations/bad-option` | An exploration has a folder other than `a`, `b`, `c` or `d`. |
 | `archive/removed-without-archive` | With `--base`: a screen, component page or asset exists in the base but not in the head, and not at `archive/<folder>/<original path>`. |
 
-The token and URL rules scan `.html`, `.css` and (URL rules only) `.svg` files
+A repo [written as pieces](../skills/teallemur/pieces.md) keeps the
+`design-json/`, `layout/`, `tokens/`, `urls/`, `frames/` and `downloads/` rules
+(the last two for `"frame"` and `"download"` in `design.json`), and has these:
+
+| Rule ID | Fails when |
+|---|---|
+| `content/invalid` | A content file is not valid JSON, is not an object, or is `content.<option>.json` for an option no version has. |
+| `pieces/bad-template` | A tag in a piece is incomplete, never closed or closed twice, or a piece is put inside itself. |
+| `pieces/missing-word` | A piece, a content value or a detail uses a `{{name}}` that isn't there, or that is a list or a group. |
+| `pieces/unknown-piece` | A `<piece>` names a piece that is not in `design.json`. |
+| `pieces/unknown-version` | `<only>`, `"only"` or `"size"` names a version, an option or a state the project doesn't have. |
+| `pieces/missing-size` | A piece has no size for one of its versions, and the project has none for it. |
+| `pieces/missing-file` | A piece has no file, a file in `styles` doesn't exist, or a design shows a picture that isn't in `assets/` or `design-system/`. |
+| `pieces/unlisted-file` | A file under `pieces/` belongs to no piece in `design.json`. |
+| `pieces/too-many` | The project would expand to more than 2,000 pages, or one page is longer than 10 million characters. |
+| `connections/unknown-step` | A button, a connection, a map or a walk names a design or a state that doesn't exist, or a walk leaves its map. |
+| `connections/same-place` | Two steps of a map are less than one column and one row apart. |
+| `connections/nothing-leads` | A walk goes from one step to the next, but no button or connection leads there. |
+
+The token and URL rules look at the pages the pieces expand to and report the
+line in the piece, the content or the CSS that causes it. One piece of advice is
+printed to stderr as a warning and never fails the check:
+`content/split-sentence`, for a sentence put together from several content
+values. It goes by how the words look, so it can miss one.
+
+In a repo of screens, the token and URL rules scan `.html`, `.css` and (URL rules only) `.svg` files
 under `design-system/`, `screens/` and `explorations/`. `archive/` and `docs/`
 are not scanned. SVG assets may contain colour literals.

@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 2,
+  "name": "Corner Café",
+  "slug": "corner-cafe",
+  "about": "A café that takes orders ahead",
+  "lang": "{{lang}}",
+  "versions": {
+    "device": {
+      "label": "Device",
+      "options": {
+        "desktop": "Desktop",
+        "phone": "Phone"
+      },
+      "groups": [
+        "pages"
+      ]
+    },
+    "format": {
+      "label": "Format",
+      "options": {
+        "square": "Square",
+        "story": "Story"
+      },
+      "groups": [
+        "posts"
+      ]
+    },
+    "language": {
+      "label": "Language",
+      "options": {
+        "en": "English",
+        "es": "Español"
+      }
+    }
+  },
+  "size": {
+    "desktop": [
+      1280,
+      800
+    ],
+    "phone": [
+      390,
+      844
+    ]
+  },
+  "groups": {
+    "pages": "Order page",
+    "print": "In the window",
+    "posts": "Posts",
+    "parts": "Parts"
+  },
+  "pieces": {
+    "order": {
+      "name": "Order",
+      "group": "pages",
+      "states": {
+        "normal": "Open",
+        "closed": {
+          "name": "Closed",
+          "details": {
+            "When": "Outside opening hours. Nobody can order, so the page says when they can."
+          }
+        }
+      },
+      "details": {
+        "Purpose": "Someone on their way to {{brand}} orders before they get there"
+      }
+    },
+    "placed": {
+      "name": "Order placed",
+      "group": "pages",
+      "details": {
+        "Purpose": "Says when the order is ready, and nothing else"
+      }
+    },
+    "poster": {
+      "name": "Window poster",
+      "group": "print",
+      "size": [
+        900,
+        1200
+      ],
+      "details": {
+        "Printed": "A2, one in each window"
+      }
+    },
+    "post": {
+      "name": "Order ahead",
+      "group": "posts",
+      "size": {
+        "square": [
+          1080,
+          1080
+        ],
+        "story": [
+          1080,
+          1920
+        ]
+      },
+      "details": {
+        "Goes out": "Monday, 7:30",
+        "Text with the post": "Skip the line. Order on your way and pick it up at the bar."
+      }
+    },
+    "logo": {
+      "name": "Logo",
+      "group": "parts",
+      "part": true,
+      "size": [
+        420,
+        120
+      ]
+    },
+    "item": {
+      "name": "Something to order",
+      "group": "parts",
+      "part": true,
+      "size": [
+        420,
+        104
+      ],
+      "sample": {
+        "choice": {
+          "name": "Flat white",
+          "price": "€3.20",
+          "note": "Oat milk, no extra charge"
+        }
+      }
+    }
+  },
+  "connections": [
+    {
+      "from": "poster",
+      "to": "order",
+      "note": "the code on the poster"
+    }
+  ],
+  "maps": {
+    "first-order": {
+      "name": "A first order",
+      "at": {
+        "poster": [
+          0,
+          0
+        ],
+        "order": [
+          1,
+          0
+        ],
+        "placed": [
+          2,
+          0
+        ],
+        "order:closed": [
+          1,
+          1
+        ]
+      },
+      "plays": [
+        {
+          "name": "On the way to work",
+          "steps": [
+            "poster",
+            "order",
+            "placed"
+          ]
+        },
+        {
+          "name": "Too early",
+          "steps": [
+            "order:closed",
+            "order",
+            "placed"
+          ]
+        }
+      ]
+    }
+  }
+}

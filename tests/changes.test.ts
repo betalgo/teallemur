@@ -89,6 +89,20 @@ describe('what an update changes', () => {
     assert.deepEqual(told(changes), [['Design: “Logo” has changed', ['sign-in:normal', 'sign-in:wrong', 'home:normal', 'home:empty', 'poster:normal', 'logo:normal']]]);
   });
 
+  test('a button or words a design gained or lost are named', () => {
+    const sheet = (from: string, to: string): Files => edited('pieces/sign-in.html', from, to);
+    const link = sheet('</main>', '<a href="#" data-goes="poster">{{poster}}</a>\n</main>');
+    const text = (before: Files, after: Files): string | undefined => compare(cafe(before), cafe(after)).changes[0]?.text;
+    assert.equal(text({}, link), '“Sign in” has a new button: “Order ahead, skip the line”');
+    assert.equal(text(link, {}), '“Sign in” no longer has the button “Order ahead, skip the line”');
+    assert.equal(text({}, sheet('</main>', '<p>{{poster}}</p>\n</main>')), '“Sign in” now also says “Order ahead, skip the line”');
+  });
+
+  test('a number is told by its name', () => {
+    const { changes } = compare(cafe(), cafe(edited('content.json', '"price": "2.80"', '"price": "2.50"')));
+    assert.equal(changes[0]?.text, 'The price is now 2.50, was 2.80');
+  });
+
   test('a change in one state shows only there', () => {
     const { changes } = compare(cafe(), cafe(edited('pieces/home.html', '<p>{{home.nothing}}</p>', '<p><b>{{home.nothing}}</b></p>')));
     assert.deepEqual(told(changes), [['Design: “Home” has changed', ['home:empty']]]);

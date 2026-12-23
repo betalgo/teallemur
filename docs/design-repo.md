@@ -3,6 +3,15 @@
 What a design repo holds, and the rules `check` applies. The full rule list is in
 [Check rules](check-rules.md).
 
+There are two ways to write one, told apart by `schemaVersion` in
+`design.json`:
+
+- **1, a repo of screens:** every screen state is an HTML page of its own. This
+  page describes it.
+- **2, written as pieces:** words, colours and parts are written once, and
+  Teal Lemur makes the pages. See
+  [Designs written as pieces](../skills/teallemur/pieces.md).
+
 ## Layout
 
 ```text

@@ -238,12 +238,16 @@ export interface ProjectPage {
   path: string;
   piece: string;
   state: string;
-  /** Version id to option id. */
+  /** Version id to option id, for the versions the design comes in. */
   versions: Record<string, string>;
   width: number;
   height: number;
   details: Record<string, string>;
   leads: Lead[];
+  /** Finished files to hand out for it. */
+  downloads?: AssetFile[];
+  /** The media template it can be shown in, for example "linkedin-company". */
+  frame?: string;
 }
 
 export interface ProjectPiece {

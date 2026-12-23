@@ -105,6 +105,24 @@ export function compareProjects(before: Side, after: Side): { changes: ProjectCh
   }
 
   // ------------------------------------------------ how a piece is written and looks
+  /** The most telling thing about a piece that is written another way: a button or words it gained or lost. */
+  function whatIsNew(id: string, pages: Set<string>): string | null {
+    for (const path of pages) {
+      const page = now.get(path);
+      if (!page) continue;
+      // The new content on both sides, so only the piece itself makes the difference.
+      const before = bodyWith(b, page, (n) => (n === id ? a : b).templates.get(n) ?? null, b.design.pieces[page.piece]?.sample ?? {});
+      const [oldButtons, newButtons] = [buttonsIn(before), buttonsIn(page.body)];
+      const [more, less] = [newButtons.filter((t) => !oldButtons.includes(t)), oldButtons.filter((t) => !newButtons.includes(t))];
+      if (more.length > 0 && less.length === 0) return `${name(id)} has ${more.length === 1 ? 'a new button' : 'new buttons'}: ${more.map((t) => `“${clip(t)}”`).join(', ')}`;
+      if (less.length > 0 && more.length === 0) return `${name(id)} no longer has the ${less.length === 1 ? 'button' : 'buttons'} ${less.map((t) => `“${clip(t)}”`).join(', ')}`;
+      const [oldWords, newWords] = [textsIn(before), textsIn(page.body)];
+      const [added, gone] = [newWords.filter((t) => !oldWords.includes(t)), oldWords.filter((t) => !newWords.includes(t))];
+      if (added.length === 1 && gone.length === 0) return `${name(id)} now also says “${clip(added[0] ?? '')}”`;
+      if (gone.length === 1 && added.length === 0) return `${name(id)} no longer says “${clip(gone[0] ?? '')}”`;
+    }
+    return null;
+  }
   const css = compareStyles(before, after);
   const facts = new Map<string, PageFacts>();
   const factsOf = (p: Page): PageFacts => {
@@ -137,7 +155,7 @@ export function compareProjects(before: Side, after: Side): { changes: ProjectCh
       }
     }
     if (dressed || shown) for (const q of b.pages) if (q.piece === id && same(q)) pages.add(q.path);
-    found.push({ text: written || dressed || shown ? `${name(id)} has changed` : `${name(id)} looks different`, kind: 'Design', pages });
+    found.push({ text: written || dressed || shown ? (written && whatIsNew(id, pages)) || `${name(id)} has changed` : `${name(id)} looks different`, kind: 'Design', pages });
   }
   const shared = looks.get('');
   if (shared) found.push({ text: 'The style everything shares has changed', kind: 'Style', pages: reached(shared) });
@@ -164,8 +182,8 @@ export function compareProjects(before: Side, after: Side): { changes: ProjectCh
         if (option ? !mine.includes(option) : mine.some((o) => has(a.contents.get(o), w.path) && has(b.contents.get(o), w.path))) return false;
         return reads(p, w.path) || reads(old, w.path);
       });
-      const said = (project: Project, v: Value | undefined): string | null => (v === undefined ? null : typeof v === 'object' && v !== null ? null : plainText(fillText(String(v), wordsFor(project, option ? [option] : []), () => undefined)));
-      const [x, y] = [said(a, w.was), said(b, w.now)];
+      const written = (project: Project, v: Value | undefined): string | null => (v === undefined ? null : typeof v === 'object' && v !== null ? null : plainText(fillText(String(v), wordsFor(project, option ? [option] : []), () => undefined)));
+      const [x, y] = [written(a, w.was), written(b, w.now)];
       const list = Array.isArray(w.now) || Array.isArray(w.was);
       const [short, long] = x !== null && y !== null ? aroundTheChange(x, y) : [x, y];
       const text = list
@@ -174,7 +192,10 @@ export function compareProjects(before: Side, after: Side): { changes: ProjectCh
           ? `“${clip(x ?? '')}”${only} is gone`
           : x === null
             ? `New words${only}: “${clip(y)}”`
-            : `“${short}”${only} is now “${long}”`;
+            : /\p{L}/u.test(`${x}${y}`)
+              ? `“${short}”${only} is now “${long}”`
+              : // A number alone doesn't say what it is; its name does.
+                `The ${(w.path.split('.').findLast((k) => !/^\d+$/.test(k)) ?? '').replace(/[-_]+/g, ' ').replace(/(?<=\p{Ll})(?=\p{Lu})/gu, ' ').toLowerCase()}${only} is now ${long}, was ${short}`;
       found.push({ text, kind: 'Words', pages: new Set(pages.map((p) => p.path)), ...(list ? {} : { words: { was: x, now: y } }), ...(!list && (x === null || y === null) ? { minor: true } : {}) });
     }
   }
@@ -199,6 +220,12 @@ export function compareProjects(before: Side, after: Side): { changes: ProjectCh
     const [x, y] = [isFile(join(before.root, f)), isFile(join(after.root, f))];
     if (x && y && sameBytes(join(before.root, f), join(after.root, f))) continue;
     const file = f.slice(f.lastIndexOf('/') + 1);
+    const handed = b.pages.filter((p) => p.downloads?.some((d) => d.path === f));
+    if (handed.length > 0) {
+      // Usually made again from a design that changed; then that line says it all.
+      found.push({ text: `The file ${file} to download ${x ? 'has changed' : 'is new'}`, kind: 'Picture', pages: new Set(handed.map((p) => p.path)), minor: true });
+      continue;
+    }
     const font = /\.(woff2?|ttf|otf)$/i.test(f);
     const pages = b.pages.filter((p) => same(p) && (p.body.includes(encodeURI(file)) || p.body.includes(file) || (css.files.has(file) && (font || reached(css.files.get(file) ?? []).has(p.path)))));
     found.push({ text: !x ? `New ${font ? 'font' : 'picture'}: ${file}` : !y ? `The ${font ? 'font' : 'picture'} ${file} is gone` : `The ${font ? 'font' : 'picture'} ${file} has changed`, kind: 'Picture', pages: new Set(pages.map((p) => p.path)), ...(!x || !y ? { minor: true } : {}) });
@@ -273,6 +300,17 @@ function optionNames(p: Project, pages: Page[]): string {
   const names = [...new Set(pages.map((q) => (varies.length > 0 ? varies : Object.keys(q.versions)).map((v) => p.design.versions?.[v]?.options[q.versions[v] ?? ''] ?? '').join(' ')))];
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? '');
 }
+
+/** The words on each button and link of a page. */
+function buttonsIn(body: string): string[] {
+  return [...body.matchAll(/<(button|a)\b[^>]*>([^]*?)<\/\1>/gi)].map((m) => said(m[2] ?? '')).filter(Boolean);
+}
+
+/** The words of a page, as the pieces its markup cuts them into. */
+function textsIn(body: string): string[] {
+  return body.replace(/<(svg|style|script)\b[^]*?<\/\1>/gi, '').split(/<[^>]*>/).map(said).filter(Boolean);
+}
+const said = (html: string): string => plainText(html.replace(/<(svg|style|script)\b[^]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 
 // -------------------------------------------------------------------- words
 

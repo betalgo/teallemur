@@ -1,0 +1,12 @@
+<main class="page">
+  <only state="normal">
+    <header class="page__side"><piece name="logo"/><h1>{{order.title}}</h1><p>{{order.lede}}</p></header>
+    <form class="page__card">
+      <ul style="padding: 0; list-style: none"><each in="order.items"><piece name="item" choice="{{.}}"/></each></ul>
+      <button type="submit" data-goes="placed">{{order.button}}</button>
+    </form>
+  </only>
+  <only state="closed">
+    <header class="page__side"><piece name="logo"/><h1>{{order.closed}}</h1><p>{{order.closedLede}}</p><a class="button button--quiet" href="#" data-goes="order">{{order.see}}</a></header>
+  </only>
+</main>

@@ -9,8 +9,10 @@ import type { RuleId } from '../check/rules.ts';
 import { validate } from '../check/schema.ts';
 import { KEBAB, decodeEntities, escapeHtml, lineIndex } from '../check/text.ts';
 import { isFile, listDir, readText } from '../files.ts';
-import { COMPONENTS_CSS, TOKENS_CSS } from '../layout.ts';
-import type { Finding, Lead } from '../model.ts';
+import { ASSET_PATH, COMPONENTS_CSS, TOKENS_CSS } from '../layout.ts';
+import { assetFile } from '../images.ts';
+import { TEMPLATES, mediaTemplate } from '../media/templates.ts';
+import type { AssetFile, Finding, Lead } from '../model.ts';
 import { PAGE_BUDGET, expandPiece, fillText, parseTemplate, walkNodes, type Scope, type Template, type Value } from './template.ts';
 
 export const PIECES_DIR = 'pieces';
@@ -29,15 +31,20 @@ export const MAX_PAGES = 2000;
 type Size = [number, number];
 type Sizes = Size | Record<string, Size>;
 type Details = Record<string, string | number>;
+type Files = string | string[];
+/** A value for every option, or one per option of a version. */
+type PerOption<T> = T | Record<string, T>;
 
 export interface PieceJson {
   name: string;
   group: string;
   part?: boolean;
   size?: Sizes;
-  states?: Record<string, string | { name: string; details?: Details }>;
+  states?: Record<string, string | { name: string; details?: Details; download?: PerOption<Files> }>;
   only?: Record<string, string[]>;
   details?: Details;
+  download?: PerOption<Files>;
+  frame?: PerOption<string>;
   sample?: Scope;
   class?: string;
 }
@@ -50,7 +57,7 @@ export interface PiecesJson {
   lang?: string;
   word?: [string, string];
   styles?: string[];
-  versions?: Record<string, { label: string; options: Record<string, string> }>;
+  versions?: Record<string, { label: string; options: Record<string, string>; groups?: string[] }>;
   size?: Sizes;
   groups: Record<string, string>;
   pieces: Record<string, PieceJson>;
@@ -77,6 +84,8 @@ export interface Page {
   details: Record<string, string>;
   /** Each button that leads somewhere, in page order. */
   leads: Lead[];
+  downloads?: AssetFile[];
+  frame?: string;
 }
 
 export interface Project {
@@ -209,14 +218,13 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
     return { project: null, findings };
   }
 
-  const combos = versions.reduce<Record<string, string>[]>((l, [id, v]) => l.flatMap((c) => Object.keys(v.options).map((o) => ({ ...c, [id]: o }))), [{}]);
   const steps = new Set(pieces.filter(([, p]) => !p.part).flatMap(([id, p]) => statesOf(p).map((s) => stepName(id, s))));
   const styles = stylesOf(root, design);
   const madeFrom: Record<string, string[]> = {};
   const pages: Page[] = [];
   for (const [id, p] of pieces) {
     const own: string[] = (madeFrom[id] = []);
-    const shown = combos.filter((c) => Object.entries(p.only ?? {}).every(([v, l]) => l.includes(c[v] ?? '')));
+    const shown = versionsFor(design, p).reduce<Record<string, string>[]>((l, [v, options]) => l.flatMap((c) => options.map((o) => ({ ...c, [v]: o }))), [{}]);
     // A part is judged in the designs it is in, so on its own it is shown in one version only.
     for (const picked of p.part ? shown.slice(0, 1) : shown) {
       const options = Object.values(picked);
@@ -249,6 +257,15 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
         const facts = (pointer: string, details: Details | undefined): [string, string][] =>
           Object.entries(details ?? {}).map(([k, v]) => [k, plainText(fillText(String(v), words, (m) => inDesign(`${pointer}/details/${escapePointer(k)}`, 'pieces/missing-word', m)))]);
         const ofState = p.states?.[state];
+        const ownFiles = typeof ofState === 'object' && ofState.download !== undefined;
+        const downloads = [forOptions(ownFiles ? ofState.download : p.download, options) ?? []].flat();
+        const pointer = `/pieces/${id}${ownFiles ? `/states/${state}` : ''}/download`;
+        for (const f of downloads) {
+          if (!ASSET_PATH.test(f) || f.split('/').includes('..')) inDesign(pointer, 'downloads/outside-assets', `"${f}" is not a path to a file under design-system/assets/`);
+          else if (!isFile(join(root, f))) inDesign(pointer, 'downloads/missing', `"download" names ${f}, which is not in the repo`);
+        }
+        const frame = forOptions(p.frame, options);
+        if (frame !== undefined) checkFrame(frame, size, (rule, message) => inDesign(`/pieces/${id}/frame`, rule, message));
         pages.push({
           path: `${PAGES_DIR}/${[id, state, ...options].join('--')}.html`,
           piece: id,
@@ -262,6 +279,8 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
           uses,
           details: Object.fromEntries([...facts(`/pieces/${id}`, p.details), ...facts(`/pieces/${id}/states/${state}`, typeof ofState === 'object' ? ofState.details : undefined)]),
           leads,
+          ...(downloads.length > 0 ? { downloads: downloads.filter((f) => ASSET_PATH.test(f) && isFile(join(root, f))).map((f) => assetFile(root, f)) } : {}),
+          ...(frame !== undefined ? { frame } : {}),
         });
       }
     }
@@ -316,11 +335,32 @@ function readContents(root: string, options: Set<string>, report: (path: string,
   return out;
 }
 
+/** The versions a piece comes in, with its options of each. */
+function versionsFor(design: PiecesJson, p: PieceJson): [version: string, options: string[]][] {
+  return Object.entries(design.versions ?? {})
+    .filter(([, v]) => v.groups === undefined || v.groups.includes(p.group))
+    .map(([id, v]) => [id, Object.keys(v.options).filter((o) => p.only?.[id]?.includes(o) ?? true)]);
+}
+
 function pageCount(design: PiecesJson): number {
   return Object.values(design.pieces).reduce((sum, p) => {
-    const versions = Object.entries(design.versions ?? {}).map(([v, { options }]) => new Set(p.only?.[v] ?? Object.keys(options)).size);
-    return sum + statesOf(p).length * (p.part ? 1 : versions.reduce((n, o) => n * o, 1));
+    return sum + statesOf(p).length * (p.part ? 1 : versionsFor(design, p).reduce((n, [, options]) => n * options.length, 1));
   }, 0);
+}
+
+/** The value for these options: the one for one of them, or the one that is for all. */
+function forOptions<T extends string | string[]>(value: PerOption<T> | undefined, options: string[]): T | undefined {
+  if (typeof value !== 'object' || Array.isArray(value)) return value as T | undefined;
+  const option = options.find((o) => Object.hasOwn(value, o));
+  return option === undefined ? undefined : (value as Record<string, T>)[option];
+}
+
+function checkFrame(frame: string, size: Size | null, report: (rule: RuleId, message: string) => void): void {
+  const template = mediaTemplate(frame);
+  if (!template) report('frames/unknown', `"frame" names unknown template "${frame}"; known: ${TEMPLATES.map((t) => t.id).join(', ')}`);
+  else if (template.upload && size && (size[0] !== template.upload.width || size[1] !== template.upload.height)) {
+    report('frames/size', `${frame} is for ${template.upload.width} × ${template.upload.height} uploads, but the design is ${size[0]} × ${size[1]}`);
+  }
 }
 
 function sizeOf(design: PiecesJson, p: PieceJson, options: string[]): Size | null {
@@ -376,9 +416,12 @@ function checkNames(design: PiecesJson, inDesign: (pointer: string, rule: RuleId
     if (!KEBAB.test(name)) inDesign(pointer, 'design-json/invalid', `${what} "${name}" must be lowercase kebab-case`);
   };
   const versionOf = new Map<string, string>();
-  for (const [v, { options }] of Object.entries(design.versions ?? {})) {
+  for (const [v, { options, groups }] of Object.entries(design.versions ?? {})) {
     id(`/versions/${v}`, v, 'version');
-    if (['state', 'has', 'piece', 'play', 'now'].includes(v)) inDesign(`/versions/${v}`, 'design-json/invalid', `a version can't be called "${v}"`);
+    groups?.forEach((g, i) => {
+      if (!Object.hasOwn(design.groups, g)) inDesign(`/versions/${v}/groups/${i}`, 'design-json/invalid', `group "${g}" is not in groups`);
+    });
+    if (['state', 'has', 'piece', 'play', 'now', 'on'].includes(v)) inDesign(`/versions/${v}`, 'design-json/invalid', `a version can't be called "${v}"`);
     if (Object.keys(options).length === 0) inDesign(`/versions/${v}/options`, 'design-json/invalid', `version "${v}" has no options`);
     for (const o of Object.keys(options)) {
       id(`/versions/${v}/options/${o}`, o, 'option');
@@ -394,16 +437,32 @@ function checkNames(design: PiecesJson, inDesign: (pointer: string, rule: RuleId
       if (!Array.isArray(s) || s.length !== 2 || !s.every((n) => Number.isInteger(n) && n > 0)) inDesign(at, 'design-json/invalid', 'a size is [width, height] in whole pixels');
     }
   };
+  /** A value that may be one per option: the options exist, and each value is one of the kind asked for. */
+  const perOption = (pointer: string, value: unknown, fits: (v: unknown) => boolean, kind: string): void => {
+    if (value === undefined || fits(value)) return;
+    for (const [o, v] of isRecord(value) ? Object.entries(value) : [['', value] as const]) {
+      if (o && !versionOf.has(o)) inDesign(`${pointer}/${o}`, 'pieces/unknown-version', `names "${o}", which isn't an option of a version`);
+      if (!fits(v)) inDesign(o ? `${pointer}/${o}` : pointer, 'design-json/invalid', `must be ${kind}, or one per version option`);
+    }
+  };
+  const text = (v: unknown): boolean => typeof v === 'string' && v !== '';
+  const files = (v: unknown): boolean => text(v) || (Array.isArray(v) && v.length > 0 && v.every(text));
   for (const g of Object.keys(design.groups)) id(`/groups/${g}`, g, 'group');
   size('/size', design.size);
   for (const [p, piece] of Object.entries(design.pieces)) {
     id(`/pieces/${p}`, p, 'piece');
     size(`/pieces/${p}/size`, piece.size);
     if (!Object.hasOwn(design.groups, piece.group)) inDesign(`/pieces/${p}/group`, 'design-json/invalid', `group "${piece.group}" is not in groups`);
-    for (const s of Object.keys(piece.states ?? {})) id(`/pieces/${p}/states/${s}`, s, 'state');
+    perOption(`/pieces/${p}/download`, piece.download, files, 'a path or a list of paths');
+    perOption(`/pieces/${p}/frame`, piece.frame, text, 'the name of a template');
+    for (const [s, state] of Object.entries(piece.states ?? {})) {
+      id(`/pieces/${p}/states/${s}`, s, 'state');
+      if (typeof state === 'object') perOption(`/pieces/${p}/states/${s}/download`, state.download, files, 'a path or a list of paths');
+    }
     for (const [v, l] of Object.entries(piece.only ?? {})) {
       const options = design.versions && Object.hasOwn(design.versions, v) ? design.versions[v]?.options : undefined;
       if (!options) inDesign(`/pieces/${p}/only/${v}`, 'pieces/unknown-version', `"only" names "${v}", which isn't a version of this project`);
+      else if (design.versions?.[v]?.groups?.includes(piece.group) === false) inDesign(`/pieces/${p}/only/${v}`, 'pieces/unknown-version', `"only" names "${v}", which isn't a version of the group "${piece.group}"`);
       else for (const o of l) if (!Object.hasOwn(options, o)) inDesign(`/pieces/${p}/only/${v}`, 'pieces/unknown-version', `${v} has no option called "${o}"`);
     }
   }

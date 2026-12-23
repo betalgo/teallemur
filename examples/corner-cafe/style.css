@@ -1,0 +1,47 @@
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100vh; background: var(--paper); color: var(--ink); font: 400 17px/1.5 var(--font-text); }
+h1 { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.02em; line-height: 1.05; text-wrap: balance; }
+button, .button { display: inline-flex; justify-content: center; align-items: center; min-height: 52px; padding: 0 28px; background: var(--berry); border: 0; border-radius: 26px; color: var(--card); font: 600 17px/1 var(--font-text); text-decoration: none; }
+.button--quiet { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); }
+
+/* Logo */
+.logo { display: inline-flex; align-items: center; gap: 0.4em; font: 500 26px/1 var(--font-display); letter-spacing: -0.01em; }
+.logo svg { width: 1.2em; height: 1.2em; fill: currentColor; }
+[data-piece="logo"] body { display: grid; place-items: center; font-size: 40px; }
+[data-piece="logo"] .logo { font-size: 44px; }
+
+/* Something to order */
+.item { display: grid; grid-template-columns: 24px 1fr auto; gap: 2px 14px; align-items: center; min-height: 72px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.item__tick { width: 24px; height: 24px; border: 1.5px solid var(--ink-soft); border-radius: 50%; }
+.item--chosen .item__tick { border: 8px solid var(--ink); }
+.item__name { font-weight: 600; }
+.item__note { grid-column: 2; color: var(--ink-soft); font-size: 15px; }
+.item__price { grid-row: 1; grid-column: 3; font-variant-numeric: tabular-nums; }
+[data-piece="item"] body { padding: 12px 20px; }
+
+/* The order page: words on the left, what to order on the right; one column on a phone */
+.page { display: grid; grid-template-columns: 1fr 1fr; gap: 80px; max-width: 1080px; margin: 0 auto; padding: 56px 40px; }
+.page__side { display: flex; flex-direction: column; align-items: flex-start; gap: 20px; }
+.page__side h1 { margin-top: 96px; font-size: 64px; }
+.page__side p { max-width: 24em; color: var(--ink-soft); font-size: 20px; }
+.page__card { align-self: start; padding: 16px 32px 32px; background: var(--card); border: 1px solid var(--line); border-radius: 20px; }
+.page__card button { width: 100%; margin-top: 28px; }
+.page--one { grid-template-columns: 1fr; }
+@media (max-width: 700px) {
+  .page { grid-template-columns: 1fr; gap: 32px; padding: 28px 20px; }
+  .page__side h1 { margin-top: 28px; font-size: 42px; }
+  .page__side p { font-size: 18px; }
+  .page__card { padding: 8px 20px 20px; }
+}
+
+/* The poster and the post: the same words, on ink */
+.ahead { display: flex; flex-direction: column; min-height: 100vh; padding: 88px; background: var(--ink); color: var(--cream); }
+.ahead .logo { font-size: 44px; }
+.ahead h1 { margin-top: auto; font-size: 124px; }
+.ahead p { margin-top: 36px; font-size: 34px; line-height: 1.35; }
+.ahead__foot { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 72px; font-size: 28px; }
+.ahead__code { display: grid; grid-template-columns: repeat(7, 22px); grid-auto-rows: 22px; padding: 20px; background: var(--cream); color: var(--ink); }
+.ahead__code i:nth-child(3n + 1), .ahead__code i:nth-child(5n + 2), .ahead__code i:nth-child(7n) { background: currentColor; }
+[data-piece="post"] .ahead h1 { font-size: 132px; }
+[data-piece="post"] .ahead p { font-size: 38px; }
+[data-format="story"] .ahead { padding: 240px 88px 320px; }

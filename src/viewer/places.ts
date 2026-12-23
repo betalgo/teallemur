@@ -8,6 +8,7 @@
 //   #/maps                              the project's stories
 //   #/map/start?device=phone            one of them
 //   #/sign-in?device=phone&play=start.0.1   the second page of its first walk
+//   #/post?site=linkedin&on=phone       an image as the site it is for shows it on a phone
 //   #/update/2                          the second change of an update (in a preview)
 //
 // In a preview, now=1 is the project as it is without the update.
@@ -29,7 +30,7 @@ export type Place =
   | { view: 'maps' }
   | { view: 'update'; change: number }
   | { view: 'map'; map: string }
-  | { view: 'design'; piece: string; state: string; walk?: Walk };
+  | { view: 'design'; piece: string; state: string; walk?: Walk; on?: 'desktop' | 'phone' };
 
 /** The first option of every version, with the wanted ones that exist in place of them. */
 export function versionsOf(data: ProjectData, wanted: Versions = {}): Versions {
@@ -44,7 +45,7 @@ export function versionsOf(data: ProjectData, wanted: Versions = {}): Versions {
 export function placeHash(place: Place, versions: Versions, now = false): string {
   if (place.view === 'project') return now ? '#/?now=1' : '#/';
   const walk = place.view === 'design' ? place.walk : undefined;
-  const params = new URLSearchParams({ ...versions, ...(walk ? { play: `${walk.map}.${walk.play}.${walk.step}` } : {}), ...(now && place.view !== 'update' ? { now: '1' } : {}) }).toString();
+  const params = new URLSearchParams({ ...versions, ...(walk ? { play: `${walk.map}.${walk.play}.${walk.step}` } : {}), ...(place.view === 'design' && place.on ? { on: place.on } : {}), ...(now && place.view !== 'update' ? { now: '1' } : {}) }).toString();
   const at = place.view === 'update' ? `update/${place.change + 1}` : place.view === 'group' ? `group/${place.group}` : place.view === 'map' ? `map/${place.map}` : place.view === 'maps' ? 'maps' : stepOf(place);
   return `#/${at}${params ? `?${params}` : ''}`;
 }
@@ -70,7 +71,9 @@ export function readPlace(data: ProjectData, hash: string): { place: Place; vers
   const walk = w ? { map: w[1] as string, play: Number(w[2]), step: Number(w[3]) } : null;
   // A walk counts only while its address names the page it is at.
   const walking = walk !== null && walkSteps(data, walk)[walk.step] === stepOf(step);
-  return { place: { view: 'design', ...step, ...(walking ? { walk } : {}) }, versions };
+  const on = params.get('on');
+  const framed = (on === 'desktop' || on === 'phone') && !!pageFor(data, step.piece, step.state, versions)?.frame;
+  return { place: { view: 'design', ...step, ...(walking ? { walk } : {}), ...(framed ? { on } : {}) }, versions };
 }
 
 /** "home" or "home:empty", as data-goes, connections and addresses write it. */
