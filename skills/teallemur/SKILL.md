@@ -16,12 +16,18 @@ This skill is the method. The longer checklists and templates are in
 
 ## Which kind of repo
 
-Look at `schemaVersion` in `design.json`. **2** is a repo written as pieces:
-follow [pieces.md](pieces.md) for how files are laid out and written, and for the
-checks. From this skill the flow, tokens, quality bar, review request, and scope
-and safety still apply; the repo layout, components and screens sections don't.
-**1** is a repo of screens, which the rest of this skill describes. Don't move a
-repo from one to the other unless its owner asked for it.
+A design repo is written in one of two ways. `schemaVersion` in `design.json`
+says which:
+
+- **No `design.json` yet: a new repo.** Write it as pieces, unless its owner asks
+  for a repo of screens.
+- **2: written as pieces.** Follow [pieces.md](pieces.md) for how files are laid
+  out and written, for options, and for the checks. From this skill the flow,
+  tokens, quality bar, review request, and scope and safety still apply; the repo
+  layout, components and screens sections don't.
+- **1: a repo of screens,** which the rest of this skill describes.
+
+Don't move a repo from one to the other unless its owner asked for it.
 
 ## Read first
 
