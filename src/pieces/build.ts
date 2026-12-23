@@ -36,11 +36,11 @@ export function writeProject(repo: string, dir: string, files: string[], project
   writePages(repo, dir, files, project);
   const product = { name: design.name, slug: design.slug };
   const tokens = isFile(join(repo, TOKENS_CSS)) ? readText(join(repo, TOKENS_CSS)) : null;
-  const overview = writeOverview(dir, tokens, { product, brand: [], components: [], commit, boardHref: '../', framed });
+  const overview = writeOverview(dir, tokens, { product, brand: [], components: [], commit, boardHref: '../', framed, project: true });
   const images = assetFiles(repo, files);
   if (images.length > 0) {
     mkdirSync(join(dir, FILES_DIR), { recursive: true });
-    writeFileSync(join(dir, FILES_DIR, 'index.html'), filesPage({ product, commit, files: images, boardHref: '../', framed }));
+    writeFileSync(join(dir, FILES_DIR, 'index.html'), filesPage({ product, commit, files: images, boardHref: '../', framed, project: true }));
   }
   const reviews = options.reviews.filter((r) => r.product === design.slug);
 

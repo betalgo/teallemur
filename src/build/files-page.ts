@@ -25,6 +25,8 @@ export interface FilesInput {
   change?: string | undefined;
   /** Built with --framed: the top bar leaves out the mark and name. */
   framed?: boolean;
+  /** For a repo written as pieces: the way back is to its project. */
+  project?: boolean;
 }
 
 const e = escapeHtml;
@@ -61,7 +63,7 @@ function rowHtml(file: AssetFile, from: string): string {
 }
 
 export function filesPage(input: FilesInput): string {
-  const { product, commit, files, boardHref, change, framed = false } = input;
+  const { product, commit, files, boardHref, change, framed = false, project = false } = input;
   const folders = byFolder(files);
   const ids = folderIds(folders.map(([folder]) => folder));
   const sha = commit ? shortSha(commit.sha) : '';
@@ -85,7 +87,7 @@ ${list.map((f) => rowHtml(f, from)).join('\n')}
 <body class="dv-body dv-page-files">
 ${topBarStart(product.name, 'Files', '../_viewer/', framed)}
   <span class="top-bar__spacer"></span>
-  <a class="button dv-back" href="${attr(boardHref)}">${iconHtml('back')}<span class="desktop-only">Back to the board</span><span class="phone-only">Board</span></a>
+  <a class="button dv-back" href="${attr(boardHref)}">${iconHtml('back')}<span class="desktop-only">Back to the ${project ? 'project' : 'board'}</span><span class="phone-only">${project ? 'Project' : 'Board'}</span></a>
 </header>
 <section class="pr-banner">
   <div class="container pr-banner__layout">

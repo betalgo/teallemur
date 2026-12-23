@@ -181,4 +181,6 @@ the old files to `archive/`; don't delete them.
 
 **An update** is reviewed as a list of changes made from what you edited. One
 edit in the right place is one line. So change the part, not the five pages that
-use it, and keep one topic per pull request.
+use it, and keep one topic per pull request. A number is told by its key and by
+the `name`, `title` or `label` next to it ("The price of “Flat white” is now 3.40,
+was 3.20"), so give keys plain names and keep a thing's name beside its numbers.

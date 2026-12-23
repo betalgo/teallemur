@@ -45,6 +45,8 @@ const edited = (path: string, from: string | RegExp, to: string): Files => {
   return { [path]: text.replace(from, to) };
 };
 
+const NAMES = { home: (JSON.parse(readFileSync(join(PIECES, 'design.json'), 'utf8')) as PiecesJson).pieces['home']?.name };
+
 describe('what an update changes', () => {
   test('nothing, when nothing changed', () => {
     assert.deepEqual(compare(cafe(), cafe()), { changes: [], unseen: [] });
@@ -93,14 +95,60 @@ describe('what an update changes', () => {
     const sheet = (from: string, to: string): Files => edited('pieces/sign-in.html', from, to);
     const link = sheet('</main>', '<a href="#" data-goes="poster">{{poster}}</a>\n</main>');
     const text = (before: Files, after: Files): string | undefined => compare(cafe(before), cafe(after)).changes[0]?.text;
-    assert.equal(text({}, link), '“Sign in” has a new button: “Order ahead, skip the line”');
-    assert.equal(text(link, {}), '“Sign in” no longer has the button “Order ahead, skip the line”');
+    assert.equal(text({}, link), '“Sign in” has a new link: “Order ahead, skip the line”');
+    assert.equal(text(link, {}), '“Sign in” no longer has the link “Order ahead, skip the line”');
     assert.equal(text({}, sheet('</main>', '<p>{{poster}}</p>\n</main>')), '“Sign in” now also says “Order ahead, skip the line”');
+  });
+
+  test('a part that came or went is one line, on every design it is on', () => {
+    const star = { ...edited('pieces/home.html', /$/, '<piece name="star"/>'), ...edited('pieces/poster.html', /$/, '<piece name="star"/>'), 'pieces/star.html': '<a class="star" href="#">by betalgo</a>' };
+    const [plain, starred] = [cafe(), cafe(star, (d) => void (d.pieces['star'] = { name: 'Star', group: 'parts', part: true, size: [80, 40] }))];
+    const on = ['home:normal', 'home:empty', 'poster:normal'];
+    assert.deepEqual(told(compare(plain, starred).changes), [['New: New part: “Star”', ['star:normal', ...on]]]);
+    const { changes } = compare(starred, plain);
+    assert.deepEqual(changes.map((c) => `${c.kind}: ${c.text}`), ['Gone: “Star” is gone']);
+    assert.deepEqual(new Set(told(changes)[0]?.[1]), new Set(['star:normal', ...on]));
+    assert.ok(changes[0]?.places.every((p) => (p.before?.startsWith('pages/star--') ? p.after === null : p.after === p.before)));
+  });
+
+  test('a design that gained a part and something else says the something else', () => {
+    const files = { ...edited('pieces/home.html', /$/, '<piece name="star"/><a href="#">Help</a>'), 'pieces/star.html': '<a href="#">by betalgo</a>' };
+    const { changes } = compare(cafe(), cafe(files, (d) => void (d.pieces['star'] = { name: 'Star', group: 'parts', part: true, size: [80, 40] })));
+    assert.deepEqual(changes.map((c) => c.text), ['New part: “Star”', `“${NAMES.home}” has a new link: “Help”`]);
+  });
+
+  test('a class that comes with its own rules is told by the rules, any other by the design', () => {
+    const dress = (d: PiecesJson): void => void ((d.pieces['home'] as { class?: string }).class += ' roomy');
+    const css = readFileSync(join(PIECES, 'style.css'), 'utf8');
+    assert.deepEqual(compare(cafe(), cafe({ 'style.css': `${css}\n.roomy { padding: 40px; }\n` }, dress)).changes.map((c) => c.text), ['The style everything shares has changed']);
+    assert.deepEqual(compare(cafe({ 'style.css': `${css}\n.roomy { padding: 40px; }\n` }), cafe({ 'style.css': `${css}\n.roomy { padding: 40px; }\n` }, dress)).changes.map((c) => c.text), [`“${NAMES.home}” has changed`]);
   });
 
   test('a number is told by its name', () => {
     const { changes } = compare(cafe(), cafe(edited('content.json', '"price": "2.80"', '"price": "2.50"')));
-    assert.equal(changes[0]?.text, 'The price is now 2.50, was 2.80');
+    assert.equal(changes[0]?.text, 'The price of “Cinnamon bun” is now 2.50, was 2.80');
+  });
+
+  test('many values of one list are one line, after the ones that stand alone', () => {
+    const menu = (price: (i: number) => string, title: string): Files => {
+      const content = JSON.parse(readFileSync(join(PIECES, 'content.json'), 'utf8')) as { home: { title: string; orders: unknown[] } };
+      content.home = { ...content.home, title, orders: [0, 1, 2, 3].map((i) => ({ name: `Coffee ${i}`, price: price(i) })) };
+      return { 'content.json': JSON.stringify(content) };
+    };
+    assert.deepEqual(told(compare(cafe(menu((i) => `3.${i}0`, 'Orders')), cafe(menu((i) => `4.${i}0`, 'Your orders'))).changes), [
+      ['Words: “Orders” is now “Your orders”', ['home:normal', 'home:empty']],
+      ['Words: 4 numbers in “orders” have changed', ['home:normal']],
+    ]);
+    // Three are few enough to be told one by one.
+    assert.deepEqual(compare(cafe(menu((i) => `3.${i}0`, 'Orders')), cafe(menu((i) => (i ? `4.${i}0` : '3.00'), 'Orders'))).changes.map((c) => c.text), [1, 2, 3].map((i) => `The price of “Coffee ${i}” is now 4.${i}0, was 3.${i}0`));
+  });
+
+  test('a number a design only draws with is told with its list, not as something to read', () => {
+    const drawn = (share: number): Files => ({
+      ...edited('content.json', '"price": "2.80"', `"price": "2.80", "share": ${share}`),
+      ...edited('pieces/card.html', /$/, '<each in="orders"><i style="--share: {{share?}}"></i></each>'),
+    });
+    assert.deepEqual(told(compare(cafe(drawn(20)), cafe(drawn(35))).changes), [['Words: 1 number in “orders” has changed', ['home:normal']]]);
   });
 
   test('a change in one state shows only there', () => {

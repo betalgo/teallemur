@@ -644,7 +644,8 @@ class ProjectViewer {
     for (const p of change.places) {
       const [a, b] = [p.after ? (pages.get(p.after) ?? null) : null, p.before ? (pages.get(p.before) ?? null) : null];
       const page = a ?? b;
-      if (!page || !shown.some((s) => s.id === page.piece)) continue;
+      // A part that came or went is the change itself, so it is there beside the designs it is on.
+      if (!page || !(shown.some((s) => s.id === page.piece) || !a || !b)) continue;
       const score = this.data.versions.reduce((n, v) => n * 2 + (page.versions[v.id] === this.versions[v.id] ? 1 : 0), 0);
       const known = places.get(stepOf(page));
       if (!known || score > known.score) places.set(stepOf(page), { after: a, before: b, score });

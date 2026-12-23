@@ -287,6 +287,19 @@ describe('the project viewer', () => {
     assert.ok(app.querySelector('.dv-overlay input[type="range"]'));
   });
 
+  test('a new part is shown first, then the designs it is on', () => {
+    const [base, repo] = [copyPass(PIECES), copyPass(PIECES)];
+    writeFileSync(join(repo, 'pieces/star.html'), '<a href="#">by betalgo</a>');
+    writeFileSync(join(repo, 'pieces/home.html'), `${readFileSync(join(repo, 'pieces/home.html'), 'utf8')}<piece name="star"/>`);
+    const design = JSON.parse(readFileSync(join(repo, 'design.json'), 'utf8')) as { pieces: Record<string, unknown> };
+    design.pieces['star'] = { name: 'Star', group: 'parts', part: true, size: [80, 40] };
+    writeFileSync(join(repo, 'design.json'), JSON.stringify(design));
+    open(built({ base, repo }));
+    assert.deepEqual(texts('.pick'), ['New part: “Star”New · 1 page']);
+    assert.deepEqual(texts('.dv-place h3'), ['Star', 'Home', 'Home: Nothing ordered yet']);
+    assert.deepEqual(texts('.dv-place .compare-side__label'), ['New', 'Before', 'After', 'Before', 'After']);
+  });
+
   test('the whole project can be used as it is now, or with the update', () => {
     open(update(), '#/home');
     assert.equal(app.querySelector('.dv-use__frame')?.getAttribute('src'), 'pages/home--normal--desktop--en.html');

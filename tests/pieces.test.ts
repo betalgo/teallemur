@@ -261,6 +261,19 @@ describe('building a repo written as pieces', () => {
     assert.deepEqual(manifest.cover, { path: 'pages/sign-in--normal--desktop--en.html', viewport: { id: 'desktop', width: 1440, height: 900 } });
   });
 
+  test('its colours and its files lead back to the project, not to a board', () => {
+    const repo = copyPass(PIECES);
+    mkdirSync(join(repo, 'design-system/assets'), { recursive: true });
+    writeFileSync(join(repo, 'design-system/assets/cup.svg'), readFileSync(join(repo, 'assets/cup.svg')));
+    const site = tempDir();
+    assert.equal(runCli(['build', repo, '--out', site]).status, 0);
+    for (const page of ['_overview', '_files']) {
+      const html = readFileSync(join(site, 'corner-cafe', page, 'index.html'), 'utf8');
+      assert.match(html, /href="\.\.\/"[^]*?Back to the project/);
+      assert.doesNotMatch(html.replace(/<style[^]*?<\/style>/g, '').replace(/<[^>]*>/g, ' '), /\bboard\b|\btokens?\b(?!\.css)/i);
+    }
+  });
+
   test('a project that fails the check builds the error page, as other repos do', () => {
     const bad = join(FAIL, 'pieces-missing-word');
     assert.ok(existsSync(bad));

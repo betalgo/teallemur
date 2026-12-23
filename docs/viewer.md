@@ -60,7 +60,8 @@ product first; everything else in them stays. See
 [`build`](commands.md#build).
 
 **Design system overview.** Each build makes one page per product from its
-`design-system/tokens.css`, opened from the overview card. It works for any
+`design-system/tokens.css`, opened from the overview card. In a repo written
+as pieces it is called Colours and type, as on the project page. It works for any
 naming:
 
 - **Colours** by role: grounds and surfaces, text, accent, lines, status,
@@ -209,8 +210,11 @@ page instead of a board. Nothing in it approves, edits or decides.
   waits for **Next**. The arrow keys move along it.
 - **A preview** opens on the list of changes. Each change is one line, however
   many designs it shows on; choosing it shows every place, before and after, side
-  by side or as an overlay, with changed words ringed. **Version** switches the
-  whole project between now and with the update. The number of designs a colour
+  by side or as an overlay, with changed words ringed. A part that came or went
+  is one line with every design it is on. More than three values of one list, and
+  numbers a design only draws with, such as the height of a bar, are one line for
+  the list. **Version** switches the whole project between now and with the
+  update. The number of designs a colour
   or a style shows on can be too high, never too low: a design counts when it
   uses the style, even where the difference can't be seen.
 - **Addresses:** every place has one, for example

@@ -46,10 +46,11 @@ export function compareProjects(before: Side, after: Side): { changes: ProjectCh
   const fresh = new Set(Object.keys(b.design.pieces).filter((id) => !Object.hasOwn(a.design.pieces, id)));
   const pagesOf = (project: Project, test: (p: Page) => boolean): Set<string> => new Set(project.pages.filter(test).map((p) => p.path));
   const word = (project: Project, id: string): string => (project.design.pieces[id]?.part ? 'part' : (project.design.word?.[0] ?? 'design'));
-  for (const id of fresh) found.push({ text: `New ${word(b, id)}: ${name(id)}`, kind: 'New', pages: pagesOf(b, (p) => p.piece === id) });
-  for (const id of Object.keys(a.design.pieces)) {
-    if (!Object.hasOwn(b.design.pieces, id)) found.push({ text: `${name(id)} is gone`, kind: 'Gone', pages: pagesOf(a, (p) => p.piece === id) });
-  }
+  const removed = new Set(Object.keys(a.design.pieces).filter((id) => !Object.hasOwn(b.design.pieces, id)));
+  // One line for a piece that came or went, with every page it is now on or no longer on.
+  const holds = (id: string, page: Page, old: Page | null): boolean => old !== null && (page.uses.has(id) || old.uses.has(id));
+  for (const id of fresh) found.push({ text: `New ${word(b, id)}: ${name(id)}`, kind: 'New', pages: new Set([...pagesOf(b, (p) => p.piece === id), ...pagesOf(b, (p) => holds(id, p, same(p)))]) });
+  for (const id of removed) found.push({ text: `${name(id)} is gone`, kind: 'Gone', pages: new Set([...pagesOf(a, (p) => p.piece === id), ...pagesOf(b, (p) => holds(id, p, same(p)))]) });
   const newOptions = new Set<string>();
   for (const [v, version] of Object.entries(b.design.versions ?? {})) {
     for (const [o, title] of Object.entries(version.options)) {
@@ -105,18 +106,27 @@ export function compareProjects(before: Side, after: Side): { changes: ProjectCh
   }
 
   // ------------------------------------------------ how a piece is written and looks
+  /** A piece as written, without the pieces that came or went: those have a line of their own. */
+  const ownWords = (side: Side, id: string): string =>
+    readText(join(side.root, pieceFile(id)))
+      .replace(/<piece\s+name="([\w-]+)"[^>]*\/>/g, (tag, n: string) => (fresh.has(n) || removed.has(n) ? ' ' : tag))
+      .replace(/\s+/g, ' ')
+      .trim();
   /** The most telling thing about a piece that is written another way: a button or words it gained or lost. */
   function whatIsNew(id: string, pages: Set<string>): string | null {
     for (const path of pages) {
       const page = now.get(path);
       if (!page) continue;
       // The new content on both sides, so only the piece itself makes the difference.
-      const before = bodyWith(b, page, (n) => (n === id ? a : b).templates.get(n) ?? null, b.design.pieces[page.piece]?.sample ?? {});
-      const [oldButtons, newButtons] = [buttonsIn(before), buttonsIn(page.body)];
-      const [more, less] = [newButtons.filter((t) => !oldButtons.includes(t)), oldButtons.filter((t) => !newButtons.includes(t))];
-      if (more.length > 0 && less.length === 0) return `${name(id)} has ${more.length === 1 ? 'a new button' : 'new buttons'}: ${more.map((t) => `“${clip(t)}”`).join(', ')}`;
-      if (less.length > 0 && more.length === 0) return `${name(id)} no longer has the ${less.length === 1 ? 'button' : 'buttons'} ${less.map((t) => `“${clip(t)}”`).join(', ')}`;
-      const [oldWords, newWords] = [textsIn(before), textsIn(page.body)];
+      const written = (own: Project): string => bodyWith(b, page, (n) => (fresh.has(n) || removed.has(n) ? null : ((n === id ? own : b).templates.get(n) ?? null)), b.design.pieces[page.piece]?.sample ?? {});
+      const [before, after] = [written(a), written(b)];
+      const [oldButtons, newButtons] = [buttonsIn(before), buttonsIn(after)];
+      const [more, less] = [newButtons.filter((t) => !oldButtons.some((o) => o.text === t.text)), oldButtons.filter((t) => !newButtons.some((o) => o.text === t.text))];
+      const quoted = (list: typeof more): string => list.map((t) => `“${clip(t.text)}”`).join(', ');
+      const called = (list: typeof more): string => `${list.every((t) => t.link) ? 'link' : 'button'}${list.length === 1 ? '' : 's'}`;
+      if (more.length > 0 && less.length === 0) return `${name(id)} has ${more.length === 1 ? 'a ' : ''}new ${called(more)}: ${quoted(more)}`;
+      if (less.length > 0 && more.length === 0) return `${name(id)} no longer has the ${called(less)} ${quoted(less)}`;
+      const [oldWords, newWords] = [textsIn(before), textsIn(after)];
       const [added, gone] = [newWords.filter((t) => !oldWords.includes(t)), oldWords.filter((t) => !newWords.includes(t))];
       if (added.length === 1 && gone.length === 0) return `${name(id)} now also says “${clip(added[0] ?? '')}”`;
       if (gone.length === 1 && added.length === 0) return `${name(id)} no longer says “${clip(gone[0] ?? '')}”`;
@@ -141,8 +151,10 @@ export function compareProjects(before: Side, after: Side): { changes: ProjectCh
   for (const [id, p] of Object.entries(b.design.pieces)) {
     const old = a.design.pieces[id];
     if (!old) continue;
-    const written = readText(join(before.root, pieceFile(id))) !== readText(join(after.root, pieceFile(id)));
-    const dressed = (old.class ?? '') !== (p.class ?? '');
+    const written = ownWords(before, id) !== ownWords(after, id);
+    const classes = [old.class ?? '', p.class ?? ''].map((c) => c.split(/\s+/).filter(Boolean)) as [string[], string[]];
+    // A class whose own rules come with it is told by the line about those rules.
+    const dressed = [...classes[0].filter((c) => !classes[1].includes(c)), ...classes[1].filter((c) => !classes[0].includes(c))].some((c) => !css.rules.some((r) => namesClass(r, c)));
     const shown = JSON.stringify(old.sample ?? {}) !== JSON.stringify(p.sample ?? {});
     const styled = looks.get(id);
     if (!written && !dressed && !shown && !styled) continue;
@@ -172,9 +184,19 @@ export function compareProjects(before: Side, after: Side): { changes: ProjectCh
 
   // ------------------------------------------------ words
   const options = [...new Set(['', ...a.contents.keys(), ...b.contents.keys()])];
+  /** Whether a page says a value in its text, and doesn't only draw with it, as the height of a bar. */
+  const isSaid = (path: string, on: Page[]): boolean =>
+    on.slice(0, 4).some((page) => {
+      const content = structuredClone(wordsFor(b, Object.values(page.versions)));
+      const at = path.split('.');
+      const holder = at.slice(0, -1).reduce<Value | undefined>((v, k) => (typeof v === 'object' && v !== null ? (v as Record<string, Value>)[k] : undefined), content);
+      if (typeof holder !== 'object' || holder === null) return true;
+      (holder as Record<string, Value>)[at[at.length - 1] ?? ''] = MARK;
+      return textsIn(bodyWith(b, page, (n) => b.templates.get(n) ?? null, b.design.pieces[page.piece]?.sample ?? {}, content)).some((s) => s.includes(MARK));
+    });
   for (const option of options) {
     const only = option ? ` in ${optionTitle(b, option) ?? optionTitle(a, option) ?? option}` : '';
-    for (const w of compareWords(a.contents.get(option) ?? {}, b.contents.get(option) ?? {})) {
+    const words = compareWords(a.contents.get(option) ?? {}, b.contents.get(option) ?? {}).map((w) => {
       const pages = b.pages.filter((p) => {
         const old = same(p);
         if (!old || !differs.has(p.path)) return false;
@@ -182,21 +204,48 @@ export function compareProjects(before: Side, after: Side): { changes: ProjectCh
         if (option ? !mine.includes(option) : mine.some((o) => has(a.contents.get(o), w.path) && has(b.contents.get(o), w.path))) return false;
         return reads(p, w.path) || reads(old, w.path);
       });
-      const written = (project: Project, v: Value | undefined): string | null => (v === undefined ? null : typeof v === 'object' && v !== null ? null : plainText(fillText(String(v), wordsFor(project, option ? [option] : []), () => undefined)));
-      const [x, y] = [written(a, w.was), written(b, w.now)];
+      const written = (project: Project, v: Value | undefined): string | null => (v === undefined || (typeof v === 'object' && v !== null) ? null : plainText(fillText(String(v), wordsFor(project, option ? [option] : []), () => undefined)));
       const list = Array.isArray(w.now) || Array.isArray(w.was);
+      const [x, y] = [written(a, w.was), written(b, w.now)];
+      const number = !list && !/\p{L}/u.test(`${x ?? ''}${y ?? ''}`);
+      return { ...w, x, y, list, number, pages: new Set(pages.map((p) => p.path)), drawn: number && pages.length > 0 && w.now !== undefined && !isSaid(w.path, pages) };
+    });
+    // Many values of one list are one change, and so are numbers a design only draws with.
+    const alike = new Map<string, number>();
+    for (const w of words) if (listOf(w.path) && !w.list && w.pages.size > 0) alike.set(kindOf(w.path), (alike.get(kindOf(w.path)) ?? 0) + 1);
+    const folded = new Map<string, typeof words>();
+    const alone: typeof words = [];
+    for (const w of words) {
+      const list = listOf(w.path);
+      if (list && !w.list && w.pages.size > 0 && (w.drawn || (alike.get(kindOf(w.path)) ?? 0) > FEW)) folded.set(list, [...(folded.get(list) ?? []), w]);
+      else alone.push(w);
+    }
+    // A list inside a list that has a line too is told by that line.
+    for (const [list, inside] of [...folded]) {
+      const outer = [...folded.keys()].find((k) => list.startsWith(`${k}.`));
+      if (!outer) continue;
+      folded.set(outer, [...(folded.get(outer) ?? []), ...inside]);
+      folded.delete(list);
+    }
+    for (const { path, was, now, x, y, list, number, pages } of alone) {
       const [short, long] = x !== null && y !== null ? aroundTheChange(x, y) : [x, y];
+      const of = nameBeside(b.contents.get(option), path) ?? nameBeside(b.contents.get(''), path);
       const text = list
-        ? `The list “${w.path.split('.').pop()}”${only} has ${lengthOf(w.now)}, had ${Array.isArray(w.was) ? w.was.length : 'none'}`
-        : y === null
+        ? `The list “${path.split('.').pop()}”${only} has ${lengthOf(now)}, had ${Array.isArray(was) ? was.length : 'none'}`
+        : !y
           ? `“${clip(x ?? '')}”${only} is gone`
-          : x === null
+          : !x
             ? `New words${only}: “${clip(y)}”`
-            : /\p{L}/u.test(`${x}${y}`)
+            : !number
               ? `“${short}”${only} is now “${long}”`
               : // A number alone doesn't say what it is; its name does.
-                `The ${(w.path.split('.').findLast((k) => !/^\d+$/.test(k)) ?? '').replace(/[-_]+/g, ' ').replace(/(?<=\p{Ll})(?=\p{Lu})/gu, ' ').toLowerCase()}${only} is now ${long}, was ${short}`;
-      found.push({ text, kind: 'Words', pages: new Set(pages.map((p) => p.path)), ...(list ? {} : { words: { was: x, now: y } }), ...(!list && (x === null || y === null) ? { minor: true } : {}) });
+                `The ${spoken(path)}${of ? ` of “${clip(plainText(fillText(of, wordsFor(b, option ? [option] : []), () => undefined)))}”` : ''}${only} is now ${long}, was ${short}`;
+      found.push({ text, kind: 'Words', pages, ...(list ? {} : { words: { was: x, now: y } }), ...(!list && (x === null || y === null) ? { minor: true } : {}) });
+    }
+    for (const [list, inside] of folded) {
+      const what = inside.every((w) => w.number) ? 'number' : inside.some((w) => w.number) ? 'value' : 'text';
+      const pages = new Set(inside.flatMap((w) => [...w.pages]));
+      found.push({ text: `${inside.length} ${what}${inside.length === 1 ? ' in' : 's in'} “${spoken(list)}”${only} ${inside.length === 1 ? 'has' : 'have'} changed`, kind: 'Words', pages });
     }
   }
 
@@ -241,10 +290,15 @@ export function compareProjects(before: Side, after: Side): { changes: ProjectCh
   const rest = [...differs].filter((p) => !explained.has(p));
   if (rest.length > 0) kept.push({ text: 'Something else has changed', kind: 'Other', pages: new Set(rest) });
 
-  const designs = (c: Found): number => new Set([...c.pages].map((p) => (now.get(p) ?? was.get(p))?.piece)).size;
+  /** How many designs a line is about; parts count only where it is about nothing else. */
+  const designs = (c: Found): number => {
+    const ids = [...new Set([...c.pages].map((p) => (now.get(p) ?? was.get(p))?.piece ?? ''))];
+    const whole = ids.filter((id) => !(b.design.pieces[id] ?? a.design.pieces[id])?.part);
+    return (whole.length > 0 ? whole : ids).length;
+  };
   kept.sort((x, y) => ORDER.indexOf(x.kind) - ORDER.indexOf(y.kind) || designs(y) - designs(x));
   const place = (path: string): Place => (now.has(path) && !(was.has(path) && !pairs.has(path)) ? { before: pairs.get(path)?.path ?? null, after: path } : { before: path, after: null });
-  const changes = kept.map(({ pages, minor: _, ...c }) => ({ ...c, places: [...pages].map((p) => (c.kind === 'Gone' ? { before: p, after: null } : place(p))) }));
+  const changes = kept.map(({ pages, minor: _, ...c }) => ({ ...c, places: [...pages].map((p) => (c.kind === 'Gone' && !pairs.get(p) ? { before: p, after: null } : place(p))) }));
   const nowhere = all.filter((c) => c.pages.size === 0 && !c.minor && !saidAlready.includes(c.kind) && c.kind !== 'Design').map((c) => c.text);
   return { changes, unseen: [...nowhere, ...otherFiles(before, after)] };
 }
@@ -301,9 +355,9 @@ function optionNames(p: Project, pages: Page[]): string {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : (names[0] ?? '');
 }
 
-/** The words on each button and link of a page. */
-function buttonsIn(body: string): string[] {
-  return [...body.matchAll(/<(button|a)\b[^>]*>([^]*?)<\/\1>/gi)].map((m) => said(m[2] ?? '')).filter(Boolean);
+/** The words on each button and link of a page. A link drawn as a button is one. */
+function buttonsIn(body: string): { text: string; link: boolean }[] {
+  return [...body.matchAll(/<(button|a)\b([^>]*)>([^]*?)<\/\1>/gi)].map((m) => ({ text: said(m[3] ?? ''), link: m[1]?.toLowerCase() === 'a' && !/class="[^"]*(?:button|btn)/i.test(m[2] ?? '') })).filter((b) => b.text !== '');
 }
 
 /** The words of a page, as the pieces its markup cuts them into. */
@@ -338,6 +392,32 @@ function has(content: Scope | undefined, path: string): boolean {
   let v: Value | undefined = content;
   for (const s of path.split('.')) v = typeof v === 'object' && v !== null && Object.hasOwn(v, s) ? (v as Record<string, Value>)[s] : undefined;
   return v !== undefined;
+}
+
+/** How many values of one list each get a line of their own. */
+const FEW = 3;
+const MARK = 'zq7mark7qz';
+const isIndex = (key: string): boolean => /^\d+$/.test(key);
+
+/** The list a value stands in, whichever item it is of: "plans" for plans.2.price; '' for none. */
+function listOf(path: string): string {
+  const at = path.split('.');
+  return at.slice(0, Math.max(0, at.findLastIndex(isIndex))).filter((k) => !isIndex(k)).join('.');
+}
+/** The same value of every item: "plans.price" for plans.2.price. */
+const kindOf = (path: string): string => `${listOf(path)} ${path.split('.').filter((k) => !isIndex(k)).join('.')}`;
+
+/** A value's own name in plain words: "opening hours" for cafe.openingHours. */
+const spoken = (path: string): string => (path.split('.').findLast((k) => !isIndex(k)) ?? '').replace(/[-_]+/g, ' ').replace(/(?<=\p{Ll})(?=\p{Lu})/gu, ' ').toLowerCase();
+
+/** What the thing a value belongs to is called, from the name, title or label next to it. */
+function nameBeside(content: Scope | undefined, path: string): string | null {
+  let v: Value | undefined = content;
+  const at = path.split('.');
+  for (const s of at.slice(0, -1)) v = typeof v === 'object' && v !== null && Object.hasOwn(v, s) ? (v as Record<string, Value>)[s] : undefined;
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  for (const k of ['name', 'title', 'label']) if (k !== at[at.length - 1] && typeof v[k] === 'string' && /\p{L}/u.test(v[k])) return v[k];
+  return null;
 }
 
 /** Whether a page shows a value: by its name, or by a list or group it stands in. */
@@ -465,6 +545,8 @@ export function single(selector: string): string[] {
   return out;
 }
 
+const namesClass = (rule: string, c: string): boolean => new RegExp(`\\.${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(rule);
+
 const usesToken = (value: string, token: string): boolean => new RegExp(`var\\(\\s*${token}(?![\\w-])`).test(value);
 
 function decode(s: string): string {
@@ -532,7 +614,8 @@ function ownerOf(rule: string, a: Project, b: Project): string {
     for (const project of [b, a]) {
       const owners = [...project.templates].filter(([id, t]) => Object.hasOwn(b.design.pieces, id) && t.nodes.length > 0 && writes(t.nodes, c)).map(([id]) => id);
       const owner = owners.find((id) => b.design.pieces[id]?.part) ?? owners[0];
-      if (owner) return owner;
+      // A class several designs write is no design's own.
+      if (owner) return b.design.pieces[owner]?.part || owners.length === 1 ? owner : '';
     }
   }
   return '';

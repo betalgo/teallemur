@@ -292,11 +292,11 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
 }
 
 /** A page's body again, with some pieces written another way. */
-export function bodyWith(project: Project, page: Page, template: (piece: string) => Template | null, sample: Scope): string {
+export function bodyWith(project: Project, page: Page, template: (piece: string) => Template | null, sample: Scope, content: Scope = wordsFor(project, Object.values(page.versions))): string {
   return expandPiece(page.piece, sample, {
     versions: page.versions,
     state: page.state,
-    content: wordsFor(project, Object.values(page.versions)),
+    content,
     template,
     used: () => undefined,
     problem: () => undefined,
