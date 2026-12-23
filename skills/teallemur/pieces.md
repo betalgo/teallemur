@@ -4,6 +4,7 @@ A second way to write a design repo, for any kind of design: apps, posts,
 posters, logos. Everything shared is written once: words, colours, a button, a
 logo. Teal Lemur makes every page from it. A person looks through the result,
 clicks the buttons, and sees each update as a short list of changes.
+It needs `teallemur` 0.18 or later.
 
 Four ideas:
 
@@ -16,7 +17,7 @@ Four ideas:
 - **Details** are facts a person should see next to a design: what it is for,
   when it goes out.
 
-[`examples/corner-cafe`](../../examples/corner-cafe/) is a small project to copy.
+The examples below are one small project, a café that takes orders ahead.
 
 ## The folder
 
@@ -55,7 +56,11 @@ there too. Nothing else at the top.
     },
     "placed": { "name": "Order placed", "group": "pages" },
     "post": { "name": "Order ahead", "group": "posts", "size": { "square": [1080, 1080], "story": [1080, 1920] } },
-    "logo": { "name": "Logo", "group": "parts", "part": true, "size": [420, 120] }
+    "logo": { "name": "Logo", "group": "parts", "part": true, "size": [420, 120] },
+    "item": {
+      "name": "Something to order", "group": "parts", "part": true, "size": [420, 104],
+      "sample": { "choice": { "name": "Flat white", "price": "€3.20" } }
+    }
   },
   "connections": [{ "from": "post", "to": "order", "note": "the link in the post" }],
   "maps": {
@@ -79,9 +84,10 @@ there too. Nothing else at the top.
 - **`size`** is the window a design is shown in, in pixels: one, or one per
   option. A piece's own comes before the project's. A page may be longer than its
   window; a post or a poster may not.
-- **`part`** marks what other pieces are made from. `sample` gives a part values,
-  so it can be shown on its own, once, in the first option of each version.
-  `class` puts classes on a piece's `<body>`.
+- **`part`** marks what other pieces are made from. It is also shown on its own,
+  once, in the first option of each version. So every part needs a `size` of its
+  own, and a part that takes values needs a `sample` of them.
+- **`class`** puts classes on a piece's `<body>`.
 - **`connections`** are for what leads on without a button. Buttons say it
   themselves.
 - **`maps`** are stories: `at` is `[column, row]`, and `plays` are walks through
@@ -92,6 +98,24 @@ there too. Nothing else at the top.
   from the content.
 - **`styles`** lists the CSS files in order. Leave it out for `tokens.css`,
   `components.css` (both in `design-system/`) and `style.css`.
+
+## content.json
+
+```json
+{
+  "brand": "Corner Café",
+  "order": {
+    "title": "What can we make you?",
+    "button": "Order for {{order.total}}",
+    "total": "€6.00",
+    "items": [
+      { "name": "Flat white", "price": "€3.20", "note": "Oat milk, no extra charge" },
+      { "name": "Cinnamon bun", "price": "€2.80" }
+    ]
+  },
+  "placed": { "minutes": "8", "title": "Ready in {{placed.minutes}} minutes" }
+}
+```
 
 ## A piece
 
@@ -124,6 +148,26 @@ there too. Nothing else at the top.
 There is nothing else: no sums, no conditions, no code. CSS can do sums:
 `style="--value: {{count}}"`, then `calc(var(--value) * 2px)`.
 
+## A new project
+
+**The brief comes first.** For a new product, write `docs/brief.md`, ask the
+person to agree it, and stop there. Write no pieces, options or colours until they
+have.
+
+Then start with the designs that were asked for and the versions the brief names,
+and nothing more. Write `design.json`, the colours and fonts in
+`design-system/tokens.css`, the words in `content.json`, then a file per piece.
+Make a part as soon as two designs share something.
+
+**When the brief is agreed and the direction is open,** make the options a version
+of the whole project:
+`"look": { "label": "Look", "options": { "a": "Paper", "b": "Board" } }`. They
+differ in `style.css` (`[data-look="b"] .card { … }`), and with `<only look="b">`
+where the layout does. The person switches between them on the same design. After
+the pick, keep that option's CSS and layout and remove the version. Keep a picture
+of each of the others in `archive/<yyyy-mm-dd>-<topic>/`, with a `README.md` that
+names the pick.
+
 ## Words
 
 - **Keep a sentence whole**, and put names in it:
@@ -154,9 +198,9 @@ Only when a design is one: a banner, a profile picture, a post.
   kept under `design-system/assets/`: a path, a list, or one per option
   (`{ "square": "design-system/assets/exports/ahead-square.png" }`). A state can
   have its own. The viewer shows a Download button.
-- **`"frame"`** names the outline of the page it will stand on, such as
-  `linkedin-company`: see [media templates](../../docs/media-templates.md). The
-  viewer then shows the image on its own and in place, with what covers it.
+- **`"frame"`** names the outline of the page it will stand on:
+  `linkedin-profile`, `linkedin-company` or `linkedin-feed-post`. The viewer then
+  shows the image on its own and in place, with what covers it.
 - What a site covers can also be a state of the design, drawn over it, so that
   `normal` stays exactly the finished image.
 - A design that moves shows its still when `prefers-reduced-motion` asks for less.
