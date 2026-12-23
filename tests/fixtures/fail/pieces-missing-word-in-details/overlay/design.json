@@ -139,7 +139,7 @@
       },
       "plays": [
         {
-          "name": "someone gets the password wrong",
+          "name": "Wrong password first",
           "steps": [
             "poster",
             "sign-in",

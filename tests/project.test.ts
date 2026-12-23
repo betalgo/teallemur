@@ -5,7 +5,7 @@ import { after, before, describe, test } from 'node:test';
 import { parseHTML } from 'linkedom';
 import { buildProduct } from '../src/build/index.ts';
 import type { ProjectData } from '../src/model.ts';
-import { doorSizes, pageFor, placeHash, readPlace, search, stepName, versionsOf } from '../src/viewer/places.ts';
+import { doorSizes, mapLinks, pageFor, placeHash, readPlace, search, stepName, versionsOf } from '../src/viewer/places.ts';
 import { mountProject } from '../src/viewer/project.ts';
 import { PIECES, ROOT, cleanup, tempDir } from './helpers.ts';
 
@@ -35,17 +35,35 @@ describe('places in a project', () => {
 
   test('every design, section and the project have an address that leads back to them', () => {
     const versions = versionsOf(data, { device: 'phone', language: 'es' });
-    for (const place of [{ view: 'design', piece: 'sign-in', state: 'wrong' }, { view: 'design', piece: 'home', state: 'normal' }, { view: 'group', group: 'pages' }] as const) {
+    for (const place of [{ view: 'design', piece: 'sign-in', state: 'wrong' }, { view: 'design', piece: 'home', state: 'normal' }, { view: 'group', group: 'pages' }, { view: 'maps' }, { view: 'map', map: 'start' }, { view: 'design', piece: 'sign-in', state: 'normal', walk: { map: 'start', play: 0, step: 1 } }] as const) {
       assert.deepEqual(readPlace(data, placeHash(place, versions)), { place, versions });
     }
     assert.deepEqual(readPlace(data, placeHash({ view: 'project' }, versions)).place, { view: 'project' });
   });
 
   test('an address nobody made opens the project, in versions that exist', () => {
-    for (const hash of ['', '#', '#/nothing', '#/home:nothing', '#/group/nothing', '#/constructor', '#/%']) {
+    for (const hash of ['', '#', '#/nothing', '#/home:nothing', '#/group/nothing', '#/constructor', '#/%', '#/map/nothing']) {
       assert.deepEqual(readPlace(data, hash).place, { view: 'project' }, hash);
     }
     assert.deepEqual(readPlace(data, '#/home?device=watch&language=es&x=1').versions, { device: 'desktop', language: 'es' });
+  });
+
+  test('a walk counts only while its address names the page it is at', () => {
+    const walk = (hash: string): unknown => (readPlace(data, hash).place as { walk?: unknown }).walk;
+    assert.deepEqual(walk('#/home?play=start.0.3'), { map: 'start', play: 0, step: 3 });
+    for (const hash of ['#/home?play=start.0.1', '#/home?play=start.4.0', '#/home?play=other.0.3', '#/home?play=x']) assert.equal(walk(hash), undefined, hash);
+  });
+
+  test('a map draws what its walks follow, with the words on the button', () => {
+    const [map] = data.maps;
+    assert.ok(map);
+    assert.deepEqual(mapLinks(data, map, versionsOf(data)), [
+      { from: 'poster', to: 'sign-in', label: 'the code on the poster' },
+      { from: 'sign-in', to: 'sign-in:wrong', label: 'Sign in' },
+      { from: 'sign-in:wrong', to: 'home', label: 'Sign in' },
+    ]);
+    // Without walks: everything that leads from one of its steps to another.
+    assert.deepEqual(mapLinks(data, { ...map, plays: [] }, versionsOf(data)).map((l) => `${l.from} ${l.to}`).sort(), ['poster sign-in', 'sign-in home', 'sign-in sign-in:wrong', 'sign-in:wrong home']);
   });
 
   test('a design that does not come in a version shows its closest page', () => {
@@ -71,10 +89,12 @@ describe('places in a project', () => {
 
   test('doors always fill their rows', () => {
     const width = { third: 2, half: 3, wide: 4 };
-    for (let n = 2; n < 14; n++) {
-      const sizes = doorSizes(n);
-      assert.equal(sizes.length, n);
-      assert.equal(sizes.reduce((sum, s) => sum + width[s], 0) % 6, 0, `${n} doors`);
+    for (const story of [false, true]) {
+      for (let n = 2; n < 14; n++) {
+        const sizes = doorSizes(n, story);
+        assert.equal(sizes.length, n);
+        assert.equal(sizes.reduce((sum, s) => sum + width[s], 0) % 6, 0, `${n} doors`);
+      }
     }
   });
 });
@@ -116,15 +136,15 @@ describe('the project viewer', () => {
 
   test('the project page has a door for each section the project has, and its colours', () => {
     open(built());
-    assert.deepEqual(texts('.door__title'), ['Pages', 'Posters', 'Parts', 'Colours and type']);
-    assert.deepEqual(texts('.door__meta'), ['2 pages', '1 page', '2 parts', '3 colours · 1 font']);
+    assert.deepEqual(texts('.door__title'), ['Stories', 'Pages', 'Posters', 'Parts', 'Colours and type']);
+    assert.deepEqual(texts('.door__meta'), ['Getting in', '2 pages', '1 page', '2 parts', '3 colours · 1 font']);
     assert.equal(app.querySelector('.review-panel'), null);
   });
 
   test('a section with one design opens it straight away', () => {
     open(built());
     const hrefs = [...app.querySelectorAll('.door')].map((d) => d.getAttribute('href'));
-    assert.deepEqual(hrefs.slice(0, 2), ['#/group/pages?device=desktop&language=en', '#/poster?device=desktop&language=en']);
+    assert.deepEqual(hrefs.slice(0, 3), ['#/map/start?device=desktop&language=en', '#/group/pages?device=desktop&language=en', '#/poster?device=desktop&language=en']);
   });
 
   test('only this project’s pull requests wait for review', () => {
@@ -187,10 +207,35 @@ describe('the project viewer', () => {
   });
 
   test('nothing in the viewer approves, edits or decides', () => {
-    for (const hash of ['', '#/group/pages', '#/sign-in', '#/logo']) {
+    for (const hash of ['', '#/group/pages', '#/sign-in', '#/logo', '#/map/start', '#/home?play=start.0.3']) {
       open(built({ reviews: true }), hash);
       assert.deepEqual(texts('button, a').filter((t) => /approve|edit|choose|accept|reject|comment/i.test(t)), []);
     }
+  });
+
+  test('a map has every step in its place, its ways on for phones, and its walks', () => {
+    open(built(), '#/map/start?device=phone&language=en');
+    assert.deepEqual(texts('.dv-map__name'), ['Window poster', 'Sign in', 'Sign inWrong password', 'Home']);
+    assert.deepEqual([...app.querySelectorAll('.dv-map iframe')].map((f) => f.getAttribute('src')), ['poster--normal--desktop--en', 'sign-in--normal--phone--en', 'sign-in--wrong--phone--en', 'home--normal--phone--en'].map((p) => `pages/${p}.html`));
+    assert.deepEqual(texts('.map__exits a'), ['the code on the posterSign in', 'Sign inWrong password', 'Sign inHome']);
+    assert.equal(app.querySelectorAll('.map__line').length, 3);
+    assert.equal(app.querySelector('.dv-plays a')?.getAttribute('href'), '#/poster?device=phone&language=en&play=start.0.0');
+  });
+
+  test('in a story the bar says where it is, and next and back move along it', () => {
+    open(built(), '#/sign-in?device=phone&language=en&play=start.0.1');
+    const now = (): string | undefined => app.querySelector('.play-bar [aria-current="step"]')?.textContent;
+    assert.equal(now(), 'Sign in, 2 of 4');
+    assert.equal(app.querySelectorAll('.dv-crumb a')[1]?.textContent, 'Getting in');
+    app.querySelector('[data-key="walk:on"]')?.dispatchEvent(new win.Event('click'));
+    assert.equal(win.location.hash, '#/sign-in:wrong?device=phone&language=en&play=start.0.2');
+    app.querySelector('[data-key="walk:on"]')?.dispatchEvent(new win.Event('click'));
+    assert.equal(now(), 'Home, 4 of 4');
+    assert.ok(app.querySelector('[data-key="walk:on"]')?.hasAttribute('disabled'));
+    app.querySelector('[data-key="walk:back"]')?.dispatchEvent(new win.Event('click'));
+    assert.equal(win.location.hash, '#/sign-in:wrong?device=phone&language=en&play=start.0.2');
+    goTo('#/home');
+    assert.equal(app.querySelector('.play-bar'), null);
   });
 
   test('framed, the bar leaves out the mark and name', () => {

@@ -13,7 +13,7 @@ import { TOKENS_CSS } from '../layout.ts';
 import { GENERATOR } from '../manifest.ts';
 import type { CommitInfo, Manifest, ProjectData, Review } from '../model.ts';
 import { PRODUCT_NAME } from '../product.ts';
-import { isProjectFile, stateName, statesOf, type Project } from './project.ts';
+import { asStep, isProjectFile, stateName, statesOf, type Project } from './project.ts';
 
 export interface ProjectBuildOptions {
   framed: boolean;
@@ -60,7 +60,14 @@ export function writeProject(repo: string, dir: string, files: string[], project
       madeFrom: madeFrom[id] ?? [],
     })),
     pages: pages.map(({ html: _, ...page }) => page),
-    connections: design.connections ?? [],
+    connections: (design.connections ?? []).map((c) => ({ ...c, from: asStep(c.from), to: asStep(c.to) })),
+    stories: design.stories ?? 'Stories',
+    maps: Object.entries(design.maps ?? {}).map(([id, m]) => ({
+      id,
+      name: m.name,
+      at: Object.entries(m.at).map(([step, [column, row]]) => ({ step: asStep(step), column, row })),
+      plays: (m.plays ?? []).map((p) => ({ name: p.name, steps: p.steps.map(asStep) })),
+    })),
     ...(overview ? { overview } : {}),
     ...(images.length > 0 ? { files: { href: `${FILES_DIR}/`, count: images.length, pictures: images.slice(0, DOOR_PICTURES).map((f) => f.path) } } : {}),
     ...(reviews.length > 0 ? { reviews } : {}),

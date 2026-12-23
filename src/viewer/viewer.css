@@ -490,3 +490,37 @@
   .dv-design .info { overflow: visible; }
   .dv-use { padding: 18px 16px 24px; overflow: visible; }
 }
+
+/* A story on its door: its first pages, joined. */
+.dv-story-row { gap: 26px; }
+.dv-story-row .dv-shot { position: relative; width: auto; overflow: visible; }
+.dv-story-row .dv-shot + .dv-shot::before { content: ""; position: absolute; top: 50%; right: calc(100% + 4px); width: 18px; height: 1.5px; background: var(--color-ink-soft); }
+.dv-story-row .dv-view { overflow: hidden; }
+
+.dv-story-head { display: flex; align-items: flex-end; gap: 20px 40px; margin-bottom: 34px; }
+.dv-story-head h1 { font-family: var(--font-display); font-size: 40px; font-weight: 450; letter-spacing: -0.02em; line-height: 1.05; }
+.dv-plays { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
+
+.dv-map-scroll { overflow-x: auto; margin: 0 -44px; padding: 6px 44px 12px; }
+.dv-map { --left: 0px; --top: 0px; width: var(--map-w); height: var(--map-h); }
+.dv-map .step { position: absolute; left: calc(var(--x, 0px) + var(--left)); top: calc(var(--y, 0px) + var(--top)); width: var(--w); }
+/* A name may be longer than a narrow page is wide. */
+.dv-map .step__name { overflow: visible; }
+.dv-map__name { display: inline-flex; align-items: baseline; gap: 8px; }
+.dv-map .map__press { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+
+.dv-use__shot .press-ring { z-index: 2; pointer-events: none; }
+.dv-project > .play-bar { flex: none; }
+.dv-phone-text { display: none; }
+
+@media (max-width: 767px) {
+  .dv-story-head { display: block; margin-bottom: 24px; }
+  .dv-story-head h1 { font-size: 32px; }
+  .dv-plays { display: grid; justify-content: stretch; margin: 16px 0 0; }
+  .dv-map-scroll { margin: 0 -16px; padding: 0 16px; }
+  .dv-phone-text { display: inline; }
+  .dv-project .play-bar__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .dv-map { width: auto; height: auto; }
+  .dv-map .step { position: static; width: auto; }
+  .dv-map .step + .step { margin-top: 18px; }
+}

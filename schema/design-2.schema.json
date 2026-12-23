@@ -94,6 +94,7 @@
         "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "note": { "type": "string" } }
       }
     },
+    "stories": { "description": "What the project calls its maps, for example Campaigns. Default: Stories.", "type": "string", "minLength": 1 },
     "maps": {
       "description": "Stories drawn as maps, by id.",
       "type": "object",

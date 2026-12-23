@@ -34,6 +34,7 @@ export const RULES = {
   'pieces/unlisted-file': 'A file under pieces/ does not belong to a piece in design.json.',
   'pieces/too-many': 'The project would expand to more pages than the tool builds, or one page is far too long.',
   'connections/unknown-step': 'A button, a connection, a map or a walk names a design or state that does not exist.',
+  'connections/same-place': 'Two steps of a map stand on the same place.',
   'connections/nothing-leads': 'A walk goes from one step to another that no button or connection leads to.',
 } as const;
 

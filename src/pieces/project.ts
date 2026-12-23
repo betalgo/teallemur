@@ -55,6 +55,7 @@ export interface PiecesJson {
   groups: Record<string, string>;
   pieces: Record<string, PieceJson>;
   connections?: { from: string; to: string; note?: string }[];
+  stories?: string;
   maps?: Record<string, { name: string; at: Record<string, [number, number]>; plays?: { name: string; steps: string[] }[] }>;
 }
 
@@ -97,7 +98,7 @@ export const pieceFile = (piece: string): string => `${PIECES_DIR}/${piece}.html
 
 /** A piece in a state, as maps, connections and data-goes name it: "home", "home:empty". */
 export const stepName = (piece: string, state: string): string => (state === NORMAL ? piece : `${piece}:${state}`);
-const asStep = (written: string): string => (written.endsWith(`:${NORMAL}`) ? written.slice(0, -NORMAL.length - 1) : written);
+export const asStep = (written: string): string => (written.endsWith(`:${NORMAL}`) ? written.slice(0, -NORMAL.length - 1) : written);
 
 export function statesOf(p: PieceJson): string[] {
   const own = Object.keys(p.states ?? {});
@@ -342,7 +343,7 @@ function checkNames(design: PiecesJson, inDesign: (pointer: string, rule: RuleId
   const versionOf = new Map<string, string>();
   for (const [v, { options }] of Object.entries(design.versions ?? {})) {
     id(`/versions/${v}`, v, 'version');
-    if (['state', 'has', 'piece'].includes(v)) inDesign(`/versions/${v}`, 'design-json/invalid', `a version can't be called "${v}"`);
+    if (['state', 'has', 'piece', 'play'].includes(v)) inDesign(`/versions/${v}`, 'design-json/invalid', `a version can't be called "${v}"`);
     if (Object.keys(options).length === 0) inDesign(`/versions/${v}/options`, 'design-json/invalid', `version "${v}" has no options`);
     for (const o of Object.keys(options)) {
       id(`/versions/${v}/options/${o}`, o, 'option');
@@ -388,7 +389,14 @@ function checkSteps(design: PiecesJson, pages: Page[], steps: Set<string>, inDes
   });
   for (const [id, m] of Object.entries(design.maps ?? {})) {
     const at = new Set(Object.keys(m.at).map(asStep));
-    for (const step of Object.keys(m.at)) known(`/maps/${id}/at/${escapePointer(step)}`, step, `the map "${m.name}"`);
+    const places: [string, [number, number]][] = [];
+    for (const [step, place] of Object.entries(m.at)) {
+      const pointer = `/maps/${id}/at/${escapePointer(step)}`;
+      known(pointer, step, `the map "${m.name}"`);
+      const near = places.find(([, [c, r]]) => Math.abs(c - place[0]) < 1 && Math.abs(r - place[1]) < 1);
+      if (near) inDesign(pointer, 'connections/same-place', `"${step}" stands on top of "${near[0]}"; put them at least one column or one row apart`);
+      places.push([step, place]);
+    }
     (m.plays ?? []).forEach((play, i) =>
       play.steps.forEach((step, j) => {
         const pointer = `/maps/${id}/plays/${i}/steps/${j}`;

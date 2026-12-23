@@ -258,6 +258,14 @@ export interface ProjectPiece {
   madeFrom: string[];
 }
 
+export interface ProjectMap {
+  id: string;
+  name: string;
+  /** Each step, as "piece" or "piece:state", with its column and row. */
+  at: { step: string; column: number; row: number }[];
+  plays: { name: string; steps: string[] }[];
+}
+
 /** What the viewer reads for a repo written as pieces (src/pieces/). */
 export interface ProjectData {
   kind: 'project';
@@ -270,6 +278,9 @@ export interface ProjectData {
   pieces: ProjectPiece[];
   pages: ProjectPage[];
   connections: { from: string; to: string; note?: string }[];
+  /** What the project calls its maps, for example "Stories". */
+  stories: string;
+  maps: ProjectMap[];
   /** The page of the project's colours and type; absent when it has no tokens. */
   overview?: OverviewCard;
   /** The page of the project's image files; absent when it has none. */

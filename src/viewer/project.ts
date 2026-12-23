@@ -1,17 +1,23 @@
 // A project written as pieces: its own page with a door to each section, the
-// sections, and every design in a window of its own that can be used. A click
-// on a button in a design goes where the design says it leads.
+// sections, its stories as maps, and every design in a window of its own that
+// can be used. A click on a button in a design goes where the design says it
+// leads. A story can be played: the pages follow each other by themselves.
 
-import type { Lead, ProjectData, ProjectPage, ProjectPiece } from '../model.ts';
+import type { Lead, ProjectData, ProjectMap, ProjectPage, ProjectPiece } from '../model.ts';
 import { debounce, h, icon, lockup, media, px, usingKeyboard } from './dom.ts';
 import { count, day, prNumber } from './format.ts';
 import { fitScale, minColumn } from './layout.ts';
 import { FrameLoader } from './loader.ts';
-import { doorSizes, offered, pageFor, placeHash, readPlace, readStep, search, stepName, stepOf, type DoorSize, type Place, type Versions } from './places.ts';
+import { doorSizes, offered, pageFor, placeHash, readPlace, readStep, search, stepName, stepOf, walkSteps, type DoorSize, type Place, type Versions, type Walk } from './places.ts';
 import { MAX_SIZE_BUTTONS, optionMenu } from './sizemenu.ts';
+import { button, goesTo, storyMap, type StoryMap } from './story-map.ts';
 import { searchField } from './topbar.ts';
 
 const PHONE = '(max-width: 767px)';
+const CALM = '(prefers-reduced-motion: reduce)';
+/** While a story plays: how long a page is looked at before the button is shown, and how long the button is. */
+const LOOK = 1300;
+const PRESS = 1300;
 
 export function mountProject(data: ProjectData, app: HTMLElement): void {
   new ProjectViewer(data, app).start();
@@ -22,6 +28,9 @@ class ProjectViewer {
   private versions: Versions = {};
   private loader: FrameLoader | null = null;
   private window: DesignWindow | null = null;
+  private map: StoryMap | null = null;
+  private playing = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly scrolled = new Map<string, number>();
   private hash = '';
   private query = '';
@@ -45,7 +54,12 @@ class ProjectViewer {
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
     const typing = (e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
     if (typing) return;
-    if (e.key === 'Escape' && this.place.view !== 'project') {
+    const walk = this.place.view === 'design' ? this.place.walk : undefined;
+    if (walk && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      this.playing = false;
+      this.walkTo(walk, walk.step + (e.key === 'ArrowRight' ? 1 : -1));
+    } else if (e.key === 'Escape' && this.place.view !== 'project') {
       e.preventDefault();
       window.location.hash = this.up();
     } else if (e.key === '/' && this.place.view === 'project') {
@@ -55,8 +69,10 @@ class ProjectViewer {
   };
   private focusSearch: () => void = () => undefined;
 
-  /** One level up: from a design to its section, from there to the project. */
+  /** One level up: from a story being played to its map, from a design to its section, from there to the project. */
   private up(): string {
+    if (this.place.view === 'design' && this.place.walk) return this.link({ view: 'map', map: this.place.walk.map });
+    if (this.place.view === 'map' && this.data.maps.length > 1) return this.link({ view: 'maps' });
     const group = this.place.view === 'design' ? this.piece(this.place.piece)?.group : undefined;
     return group ? this.link({ view: 'group', group }) : this.link({ view: 'project' });
   }
@@ -91,13 +107,20 @@ class ProjectViewer {
     this.place = read.place;
     this.hash = hash;
 
+    clearTimeout(this.timer);
+    this.map?.close();
+    this.map = null;
     const active = document.activeElement as HTMLElement | null;
     const key = active?.dataset?.key;
     if (this.place.view === 'design') this.design(this.place);
     else {
       this.window?.close();
       this.window = null;
-      if (this.place.view === 'group') this.group(this.place.group);
+      const { place } = this;
+      const map = place.view === 'map' ? this.data.maps.find((m) => m.id === place.map) : undefined;
+      if (map) this.story(map);
+      else if (place.view === 'group') this.group(place.group);
+      else if (place.view === 'maps') this.stories();
       else this.project();
     }
     const next = this.app.querySelector('main');
@@ -251,6 +274,16 @@ class ProjectViewer {
   /** One way in per section the project has, then its colours and its files. */
   private doors(loader: FrameLoader): HTMLElement {
     const doors: { href: string; title: string; meta: string; picture: (room: number) => HTMLElement }[] = [];
+    const { maps } = this.data;
+    const [story] = maps;
+    if (story) {
+      doors.push({
+        href: this.link(maps.length === 1 ? { view: 'map', map: story.id } : { view: 'maps' }),
+        title: this.data.stories,
+        meta: maps.map((m) => m.name).join(', '),
+        picture: (room) => this.storyRow(story, room, loader),
+      });
+    }
     for (const g of this.data.groups) {
       const pieces = this.data.pieces.filter((p) => p.group === g.id);
       const [first] = pieces;
@@ -280,7 +313,10 @@ class ProjectViewer {
         picture: () => h('div', { class: 'door__picture dv-door-files' }, ...files.pictures.map((src) => h('img', { attrs: { src: src.split('/').map(encodeURIComponent).join('/'), alt: '', loading: 'lazy' } }))),
       });
     }
-    const sizes = doorSizes(doors.length);
+    return this.doorGrid(doors, doorSizes(doors.length, story !== undefined));
+  }
+
+  private doorGrid(doors: { href: string; title: string; meta: string; picture: (room: number) => HTMLElement }[], sizes: DoorSize[]): HTMLElement {
     return h(
       'nav',
       { class: 'door-grid dv-doors', attrs: { 'aria-label': this.data.product.name } },
@@ -321,6 +357,130 @@ class ProjectViewer {
         shot.style.setProperty('--ratio', String(page.width / page.height));
         return shot;
       }),
+    );
+  }
+
+  /** A story's first pages in a row, joined by lines, as many as can still be recognised. */
+  private storyRow(map: ProjectMap, room: number, loader: FrameLoader): HTMLElement {
+    const steps = map.plays[0]?.steps ?? [...map.at].sort((a, b) => a.column - b.column || a.row - b.row).map((a) => a.step);
+    const pages = steps.flatMap((step) => {
+      const at = readStep(this.data, step);
+      const page = at && pageFor(this.data, at.piece, at.state, this.versions);
+      return page ? [page] : [];
+    });
+    const joined = 26;
+    let shown = pages.length;
+    const height = (): number => Math.min(DOOR_HEIGHT, (room - joined * (shown - 1)) / pages.slice(0, shown).reduce((sum, p) => sum + p.width / p.height, 0));
+    while (shown > 1 && height() < 64) shown--;
+    return h(
+      'div',
+      { class: 'door__picture dv-story-row' },
+      ...pages.slice(0, shown).map((page) => {
+        const shot = this.shot(page, loader);
+        shot.style.width = `${Math.round((((page.width / page.height) * height()) / room) * 1000) / 10}%`;
+        return shot;
+      }),
+    );
+  }
+
+  // -------------------------------------------------------------- stories
+
+  private stories(): void {
+    const loader = this.newLoader();
+    const { stories, maps, product } = this.data;
+    const doors = maps.map((m) => ({ href: this.link({ view: 'map', map: m.id }), title: m.name, meta: count(m.at.length, 'step'), picture: (room: number) => this.storyRow(m, room, loader) }));
+    const wall = h('main', { class: 'dv-wall', attrs: { tabindex: -1 } }, h('section', null, h('div', { class: 'section-head' }, h('h1', { class: 'dv-title', text: stories })), this.doorGrid(doors, doors.map(() => 'half'))));
+    this.put(stories, this.bar(this.crumbs([{ text: product.name, href: '#/' }], stories), null), wall);
+  }
+
+  private story(map: ProjectMap): void {
+    const { stories, maps, product } = this.data;
+    const pieces = [...new Set(map.at.map((a) => readStep(this.data, a.step)?.piece ?? ''))];
+    const only = new Map(this.data.versions.map((v) => [v.id, new Set(pieces.flatMap((p) => [...(offered(this.data, p).get(v.id) ?? [])]))]));
+    const { main, menus } = this.versionControls(only);
+    this.loader?.clear();
+    const drawn = storyMap(this.data, map, this.versions, (step) => {
+      const at = readStep(this.data, step);
+      return at ? this.designLink(at.piece, at.state) : '#/';
+    });
+    this.map = drawn;
+    const plays = map.plays.map((play, i) => {
+      const first = readStep(this.data, play.steps[0] ?? '');
+      const link = h('a', { class: `button${i === 0 ? ' button--primary' : ''}`, attrs: { href: first ? this.link({ view: 'design', ...first, walk: { map: map.id, play: i, step: 0 } }) : '#/', 'data-key': `play:${i}` } }, icon('play'), play.name);
+      link.addEventListener('click', () => (this.playing = !media(CALM).matches));
+      for (const [on, off] of [['pointerenter', 'pointerleave'], ['focus', 'blur']] as const) {
+        link.addEventListener(on, () => drawn.highlight(i));
+        link.addEventListener(off, () => drawn.highlight(null));
+      }
+      return link;
+    });
+    const head = h('div', { class: 'dv-story-head' }, h('h1', { text: map.name }), plays.length > 0 ? h('div', { class: 'dv-plays' }, ...plays) : null);
+    const steps = [{ text: product.name, href: '#/' }, ...(maps.length > 1 ? [{ text: stories, href: this.link({ view: 'maps' }) }] : [])];
+    this.put(map.name, this.bar(this.crumbs(steps, map.name), main, ...menus), h('main', { class: 'dv-wall', attrs: { tabindex: -1 } }, h('section', null, head, h('div', { class: 'dv-map-scroll' }, drawn.el))));
+  }
+
+  /** Moves a walk to another of its steps. It isn't a step to go back over: Back leads to the map. */
+  private walkTo(walk: Walk, step: number): void {
+    const at = readStep(this.data, walkSteps(this.data, walk)[step] ?? '');
+    if (!at) return;
+    window.history.replaceState(null, '', this.link({ view: 'design', ...at, walk: { ...walk, step } }));
+    this.render();
+  }
+
+  /** The page a walk is at is on screen: shows the button it presses next and, while it plays, presses it. */
+  private walkOn(walk: Walk): void {
+    clearTimeout(this.timer);
+    const next = walkSteps(this.data, walk)[walk.step + 1];
+    if (next === undefined) return;
+    if (!this.playing) {
+      this.window?.ring(next);
+      return;
+    }
+    this.timer = setTimeout(() => {
+      this.window?.ring(next);
+      this.timer = setTimeout(() => this.walkTo(walk, walk.step + 1), PRESS);
+    }, LOOK);
+  }
+
+  private playBar(walk: Walk): HTMLElement {
+    const steps = walkSteps(this.data, walk);
+    const last = walk.step === steps.length - 1;
+    if (last) this.playing = false;
+    const act = (key: string, props: { label?: string; disabled?: boolean }, run: () => void, ...inside: (Element | string)[]): HTMLElement => {
+      const b = h('button', { class: `button${props.label ? ' button--icon' : ''}`, attrs: { type: 'button', 'aria-label': props.label, disabled: props.disabled ?? false, 'data-key': `walk:${key}` } }, ...inside);
+      b.addEventListener('click', run);
+      return b;
+    };
+    const move = (by: number) => (): void => {
+      this.playing = false;
+      this.walkTo(walk, walk.step + by);
+    };
+    const play = (): void => {
+      if (last) {
+        this.playing = !media(CALM).matches;
+        this.walkTo(walk, 0);
+        return;
+      }
+      this.playing = !this.playing;
+      this.render();
+    };
+    // A long story shows the steps around this one.
+    const from = steps.length > 5 ? Math.max(0, Math.min(walk.step - 1, steps.length - 4)) : 0;
+    const shown = steps.length > 5 ? steps.slice(from, from + 4) : steps;
+    const place = `, ${walk.step + 1} of ${steps.length}`;
+    return h(
+      'div',
+      { class: 'play-bar', attrs: { role: 'group', 'aria-label': 'Playing a story' } },
+      h('span', { class: 'play-bar__title', text: this.data.maps.find((m) => m.id === walk.map)?.plays[walk.play]?.name ?? '' }),
+      h('ol', { class: 'play-bar__steps' }, ...shown.map((s, i) => h('li', { attrs: { 'aria-current': from + i === walk.step ? 'step' : null } }, h('span', null, stepName(this.data, s), from + i === walk.step ? h('span', { class: steps.length > 5 ? '' : 'dv-phone-text', text: place }) : null)))),
+      h(
+        'div',
+        { class: 'play-bar__buttons' },
+        act('back', { label: 'Previous page', disabled: walk.step === 0 }, move(-1), icon('previous')),
+        act('play', {}, play, icon(this.playing ? 'pause' : 'play'), last ? 'Play again' : this.playing ? 'Pause' : 'Play'),
+        act('on', { label: 'Next page', disabled: last }, move(1), icon('next')),
+        h('a', { class: 'button button--quiet button--icon', attrs: { href: this.link({ view: 'map', map: walk.map }), 'aria-label': 'Stop and go back to the map' } }, icon('close')),
+      ),
     );
   }
 
@@ -369,13 +529,16 @@ class ProjectViewer {
 
   // -------------------------------------------------------------- a design
 
-  private design(at: { piece: string; state: string }): void {
+  private design(at: { piece: string; state: string; walk?: Walk }): void {
     const piece = this.piece(at.piece);
     const page = pageFor(this.data, at.piece, at.state, this.versions);
     if (!piece || !page) return;
     const group = this.data.groups.find((g) => g.id === piece.group);
     const { main, menus } = piece.part ? { main: null, menus: [] } : this.versionControls(offered(this.data, piece.id), page.versions);
-    const crumbs = this.crumbs([{ text: this.data.product.name, href: '#/' }, ...(group ? [{ text: group.title, href: this.link({ view: 'group', group: group.id }) }] : [])], piece.name);
+    const { walk } = at;
+    const map = this.data.maps.find((m) => m.id === walk?.map);
+    const over = map ? [{ text: map.name, href: this.link({ view: 'map', map: map.id }) }] : group ? [{ text: group.title, href: this.link({ view: 'group', group: group.id }) }] : [];
+    const crumbs = this.crumbs([{ text: this.data.product.name, href: '#/' }, ...over], piece.name);
     const bar = this.bar(crumbs, main, ...menus);
     const info = this.info(piece, at.state, page);
 
@@ -388,12 +551,17 @@ class ProjectViewer {
       this.loader?.clear();
       this.window = new DesignWindow((step) => {
         const to = readStep(this.data, step);
-        if (to) window.location.hash = this.designLink(to.piece, to.state);
+        const now = this.place.view === 'design' ? this.place.walk : undefined;
+        // Pressing the button the story presses next stays in the story.
+        if (now && walkSteps(this.data, now)[now.step + 1] === step) this.walkTo(now, now.step + 1);
+        else if (to) window.location.hash = this.designLink(to.piece, to.state);
       }, this.onKey);
       this.window.el.append(info);
       this.put(piece.name, bar, this.window.el);
     }
-    this.window.show(page, piece.name);
+    this.app.querySelector('.play-bar')?.remove();
+    if (walk) this.app.append(this.playBar(walk));
+    this.window.show(page, piece.name, () => walk && this.walkOn(walk));
   }
 
   private info(piece: ProjectPiece, state: string, page: ProjectPage): HTMLElement {
@@ -470,12 +638,17 @@ class DesignWindow {
   private page: ProjectPage | null = null;
   private frame: HTMLIFrameElement | null = null;
   private coming: HTMLIFrameElement | null = null;
+  private loaded = false;
+  /** The step whose button is ringed, and the ring. */
+  private ringed: string | null = null;
+  private readonly mark = h('span', { class: 'press-ring', attrs: { hidden: true, 'aria-hidden': 'true' } });
   private readonly go: (step: string) => void;
   private readonly onKey: (e: KeyboardEvent) => void;
 
   constructor(go: (step: string) => void, onKey: (e: KeyboardEvent) => void) {
     this.go = go;
     this.onKey = onKey;
+    this.shot.append(this.mark);
     this.stage.append(h('figure', { class: 'frame' }, this.shot));
     this.el = h('main', { class: 'dv-design', attrs: { tabindex: -1 } }, this.stage);
     this.sizer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.fit());
@@ -486,10 +659,16 @@ class DesignWindow {
     this.sizer?.disconnect();
   }
 
-  show(page: ProjectPage, name: string): void {
+  /** Shows a page; `ready` is called once it is there. */
+  show(page: ProjectPage, name: string, ready: () => void): void {
     this.coming?.remove();
     this.coming = null;
-    if (this.page?.path === page.path && this.frame) return;
+    this.ring(null);
+    if (this.page?.path === page.path && this.frame) {
+      this.ready = ready;
+      if (this.loaded) ready();
+      return;
+    }
     // A new frame each time: changing an address inside one would add to the browser's history.
     const frame = h('iframe', { class: 'dv-use__frame', attrs: { src: page.path, title: name, width: page.width, height: page.height } });
     const old = this.frame;
@@ -499,6 +678,8 @@ class DesignWindow {
       frame.classList.remove('is-coming');
       this.page = page;
       this.frame = frame;
+      this.ready = ready;
+      this.loaded = false;
       this.coming = null;
       this.fit();
       if (typing) frame.focus();
@@ -506,13 +687,39 @@ class DesignWindow {
     frame.addEventListener('load', () => {
       this.wire(frame);
       if (this.coming === frame) take();
+      if (this.frame !== frame) return;
+      this.loaded = true;
+      this.ready();
     });
     if (old) {
       // The design on screen stays until the next one is ready.
       frame.classList.add('is-coming');
       this.coming = frame;
     } else take();
-    this.shot.append(frame);
+    this.shot.insertBefore(frame, this.mark);
+  }
+
+  private ready: () => void = () => undefined;
+
+  /** Rings the button that leads to a step, bringing it into view first; null takes the ring away. */
+  ring(step: string | null): void {
+    this.ringed = step;
+    if (step) {
+      const doc = this.frame?.contentDocument ?? null;
+      const r = button(doc, step);
+      const seen = r && this.page && r.top >= 0 && r.bottom <= this.page.height;
+      if (r && !seen) [...(doc?.querySelectorAll('[data-goes]') ?? [])].find((el) => goesTo(el).includes(step))?.scrollIntoView({ block: 'center' });
+    }
+    this.placeRing();
+  }
+
+  private placeRing(): void {
+    const r = this.ringed ? button(this.frame?.contentDocument ?? null, this.ringed) : null;
+    this.mark.hidden = r === null;
+    if (!r || !this.page) return;
+    const scale = this.shot.clientWidth / this.page.width;
+    const around = 5;
+    Object.assign(this.mark.style, { left: px(r.left * scale - around), top: px(r.top * scale - around), width: px(r.width * scale + around * 2), height: px(r.height * scale + around * 2) });
   }
 
   private fit(): void {
@@ -528,6 +735,7 @@ class DesignWindow {
     this.shot.style.width = px(width * scale);
     this.shot.style.height = px(height * scale);
     this.frame.style.transform = `scale(${scale})`;
+    this.placeRing();
   }
 
   /** Makes the design's buttons work. A design opened straight from a disk can't be reached, and only shows. */

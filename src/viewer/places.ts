@@ -5,13 +5,27 @@
 //   #/                                  the project
 //   #/group/pages?device=phone          a section
 //   #/sign-in:wrong?device=phone        a design, in a state
+//   #/maps                              the project's stories
+//   #/map/start?device=phone            one of them
+//   #/sign-in?device=phone&play=start.0.1   the second page of its first walk
 
-import type { ProjectData, ProjectPage, ProjectPiece } from '../model.ts';
+import type { ProjectData, ProjectMap, ProjectPage, ProjectPiece } from '../model.ts';
 
 const NORMAL = 'normal';
 
 export type Versions = Record<string, string>;
-export type Place = { view: 'project' } | { view: 'group'; group: string } | { view: 'design'; piece: string; state: string };
+/** A step of a walk through a map: the map, which of its walks, and how far. */
+export interface Walk {
+  map: string;
+  play: number;
+  step: number;
+}
+export type Place =
+  | { view: 'project' }
+  | { view: 'group'; group: string }
+  | { view: 'maps' }
+  | { view: 'map'; map: string }
+  | { view: 'design'; piece: string; state: string; walk?: Walk };
 
 /** The first option of every version, with the wanted ones that exist in place of them. */
 export function versionsOf(data: ProjectData, wanted: Versions = {}): Versions {
@@ -25,20 +39,30 @@ export function versionsOf(data: ProjectData, wanted: Versions = {}): Versions {
 
 export function placeHash(place: Place, versions: Versions): string {
   if (place.view === 'project') return '#/';
-  const params = new URLSearchParams(versions).toString();
-  const at = place.view === 'group' ? `group/${place.group}` : stepOf(place);
+  const walk = place.view === 'design' ? place.walk : undefined;
+  const params = new URLSearchParams({ ...versions, ...(walk ? { play: `${walk.map}.${walk.play}.${walk.step}` } : {}) }).toString();
+  const at = place.view === 'group' ? `group/${place.group}` : place.view === 'map' ? `map/${place.map}` : place.view === 'maps' ? 'maps' : stepOf(place);
   return `#/${at}${params ? `?${params}` : ''}`;
 }
 
 /** Reads an address. Anything it doesn't know is the project's page. */
 export function readPlace(data: ProjectData, hash: string): { place: Place; versions: Versions } {
   const m = /^#\/([^?]*)(?:\?(.*))?$/.exec(hash);
-  const versions = versionsOf(data, Object.fromEntries(new URLSearchParams(m?.[2] ?? '')));
+  const params = new URLSearchParams(m?.[2] ?? '');
+  const versions = versionsOf(data, Object.fromEntries(params));
   const at = m?.[1] ?? '';
+  if (at === 'maps' && data.maps.length > 0) return { place: { view: 'maps' }, versions };
+  const map = /^map\/(.+)$/.exec(at)?.[1];
+  if (map !== undefined && data.maps.some((x) => x.id === map)) return { place: { view: 'map', map }, versions };
   const group = /^group\/(.+)$/.exec(at)?.[1];
   if (group !== undefined && data.groups.some((g) => g.id === group)) return { place: { view: 'group', group }, versions };
   const step = readStep(data, at);
-  return { place: step ? { view: 'design', ...step } : { view: 'project' }, versions };
+  if (!step) return { place: { view: 'project' }, versions };
+  const w = /^(.+)\.(\d+)\.(\d+)$/.exec(params.get('play') ?? '');
+  const walk = w ? { map: w[1] as string, play: Number(w[2]), step: Number(w[3]) } : null;
+  // A walk counts only while its address names the page it is at.
+  const walking = walk !== null && walkSteps(data, walk)[walk.step] === stepOf(step);
+  return { place: { view: 'design', ...step, ...(walking ? { walk } : {}) }, versions };
 }
 
 /** "home" or "home:empty", as data-goes, connections and addresses write it. */
@@ -50,6 +74,31 @@ export function readStep(data: ProjectData, step: string): { piece: string; stat
   const [id = '', state = NORMAL] = step.split(':');
   const piece = data.pieces.find((p) => p.id === id);
   return piece?.states.some((s) => s.id === state) ? { piece: id, state } : null;
+}
+
+export function walkSteps(data: ProjectData, walk: Walk): string[] {
+  return data.maps.find((m) => m.id === walk.map)?.plays[walk.play]?.steps ?? [];
+}
+
+/** What leads from one step to another: the button's words, or null when it is a connection without one. */
+export function leadBetween(data: ProjectData, from: string, to: string, versions: Versions): { label: string } | null {
+  const at = readStep(data, from);
+  const leads = at ? (pageFor(data, at.piece, at.state, versions)?.leads ?? []) : [];
+  // The button that usually goes there comes before one that only sometimes does.
+  return leads.find((l) => l.to[0] === to) ?? leads.find((l) => l.to.includes(to)) ?? null;
+}
+
+/** The connections a map draws: the ones its walks follow, or without walks all between its steps. */
+export function mapLinks(data: ProjectData, map: ProjectMap, versions: Versions): { from: string; to: string; label: string | null }[] {
+  const pairs = map.plays.length > 0 ? map.plays.flatMap((p) => p.steps.slice(1).map((to, i) => [p.steps[i] as string, to] as const)) : map.at.flatMap(({ step }) => map.at.map((other) => [step, other.step] as const));
+  const seen = new Set<string>();
+  return pairs.flatMap(([from, to]) => {
+    if (from === to || seen.has(`${from} ${to}`)) return [];
+    seen.add(`${from} ${to}`);
+    const lead = leadBetween(data, from, to, versions);
+    const connection = data.connections.find((c) => c.from === from && c.to === to);
+    return map.plays.length > 0 || lead || connection ? [{ from, to, label: lead ? lead.label : (connection?.note ?? null) }] : [];
+  });
 }
 
 /** The options a piece comes in, per version. */
@@ -99,10 +148,13 @@ export type DoorSize = 'third' | 'half' | 'wide';
 
 /**
  * The widths of a row of ways in, so that every row is full: thirds, with a
- * pair of halves where thirds don't come out.
+ * pair of halves where thirds don't come out. A story comes first and wide,
+ * where that still leaves full rows.
  */
-export function doorSizes(n: number): DoorSize[] {
+export function doorSizes(n: number, story = false): DoorSize[] {
   if (n === 1) return ['wide'];
+  if (story && n === 2) return ['wide', 'third'];
+  if (story && n > 3) return ['wide', 'third', ...doorSizes(n - 2)];
   const halves = n % 3 === 0 ? 0 : n % 3 === 2 ? 2 : 4;
   return Array.from({ length: n }, (_, i) => (i < n - halves ? 'third' : 'half'));
 }
