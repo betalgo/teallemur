@@ -60,7 +60,12 @@ export interface OverviewInput {
   boardHref: string;
   /** Built with --framed: the top bar leaves out the mark and name. */
   framed?: boolean;
+  /** For a repo written as pieces, whose page is named as its project page names it. */
+  project?: boolean;
 }
+
+const BOARD_WORDS = { title: 'Design system', back: 'Back to the board', backShort: 'Board', value: 'token', colour: 'token', note: 'Every token, grouped by what it is for. This page is made from tokens.css each time the board is built.', foot: 'Roles come from token names and the comments next to them.' };
+const PROJECT_WORDS: typeof BOARD_WORDS = { title: 'Colours and type', back: 'Back to the project', backShort: 'Project', value: 'value', colour: 'colour', note: 'What every design here shares, grouped by what it is for. This page is made from tokens.css each time the project is built.', foot: 'What each is for comes from its name and the comment next to it.' };
 
 const e = escapeHtml;
 const attr = (s: string): string => escapeHtml(s).replace(/`/g, '&#96;');
@@ -155,6 +160,7 @@ ${body}
 
 export function overviewPage(input: OverviewInput): string {
   const { overview: o, product, commit, aliases, boardHref } = input;
+  const words = input.project ? PROJECT_WORDS : BOARD_WORDS;
   const ui = o.uiFont ? appliedStack(o.uiFont.css, aliases) : null;
   const typeCount = o.fonts.length + o.sizes.length + o.lineHeights.length;
   const shapeCount = o.radii.length + o.spacing.length + o.shadows.length;
@@ -165,7 +171,7 @@ export function overviewPage(input: OverviewInput): string {
   const parts: string[] = [];
   if (o.colourCount > 0) {
     const aside = o.mainGround ? `Text contrast on ${o.mainGround}` : 'Text contrast on white';
-    parts.push(section('colours', 'Colours', `${count(o.colourCount, 'token')} in ${count(o.groups.length, 'group')}`, o.groups.some((g) => g.swatches.some((s) => s.text)) ? aside : '', o.groups.map((g) => colourGroupHtml(g, ui)).join('\n')));
+    parts.push(section('colours', 'Colours', `${count(o.colourCount, words.colour)} in ${count(o.groups.length, 'group')}`, o.groups.some((g) => g.swatches.some((s) => s.text)) ? aside : '', o.groups.map((g) => colourGroupHtml(g, ui)).join('\n')));
   }
   if (typeCount > 0) {
     const body: string[] = [];
@@ -191,14 +197,14 @@ export function overviewPage(input: OverviewInput): string {
     if (o.lineHeights.length > 0) {
       body.push(group('Line heights', o.lineHeights.length, rows(o.lineHeights, (r) => `<p class="token-row__sample token-row__sample--lines" style="${font}line-height: ${attr(r.css)}">${LINES}</p>`), setIn));
     }
-    parts.push(section('type', 'Type', count(typeCount, 'token'), '', body.join('\n')));
+    parts.push(section('type', 'Type', count(typeCount, words.value), '', body.join('\n')));
   }
   if (shapeCount > 0) {
     const body: string[] = [];
     if (o.radii.length > 0) body.push(group('Radii', o.radii.length, shapes(o.radii, false)));
     if (o.spacing.length > 0) body.push(group('Spacing', o.spacing.length, rows(o.spacing, (r) => `<span class="token-row__sample"><i class="space-bar" style="width: ${attr(r.css)}"></i></span>`)));
     if (o.shadows.length > 0) body.push(group('Shadows', o.shadows.length, shapes(o.shadows, true)));
-    parts.push(section('shape', 'Shape and space', count(shapeCount, 'token'), '', body.join('\n')));
+    parts.push(section('shape', 'Shape and space', count(shapeCount, words.value), '', body.join('\n')));
   }
   if (pageCount > 0) {
     const body: string[] = [];
@@ -208,7 +214,7 @@ export function overviewPage(input: OverviewInput): string {
   }
   if (o.other.length > 0) {
     parts.push(`<details class="collapsed dv-other-tokens">
-<summary>${iconHtml('collapsed')}<h2>Other tokens <span>(${o.other.length})</span></h2><p>Not colours, type, shape or space</p></summary>
+<summary>${iconHtml('collapsed')}<h2>Other ${words.value}s <span>(${o.other.length})</span></h2><p>Not colours, type, shape or space</p></summary>
 <div class="collapsed__body"><table class="token-table">${o.other.map((r) => `<tr><td>${e(r.name)}</td><td>${e(r.value)}</td></tr>`).join('')}</table></div>
 </details>`);
   }
@@ -220,19 +226,19 @@ export function overviewPage(input: OverviewInput): string {
     [pageCount, pageCount === 1 ? 'page' : 'pages', 'pages'],
   ] as const;
 
-  return `${head(`${product.name} · design system`, VIEWER_CSP, '../_viewer/', '<link rel="stylesheet" href="fonts.css">\n')}
+  return `${head(`${product.name} · ${words.title.toLowerCase()}`, VIEWER_CSP, '../_viewer/', '<link rel="stylesheet" href="fonts.css">\n')}
 <body class="dv-body dv-page-overview">
-${topBarStart(product.name, 'Design system', '../_viewer/', input.framed ?? false)}
+${topBarStart(product.name, words.title, '../_viewer/', input.framed ?? false)}
   <span class="top-bar__spacer"></span>
-  <a class="button dv-back" href="${attr(boardHref)}">${iconHtml('back')}<span class="desktop-only">Back to the board</span><span class="phone-only">Board</span></a>
+  <a class="button dv-back" href="${attr(boardHref)}">${iconHtml('back')}<span class="desktop-only">${words.back}</span><span class="phone-only">${words.backShort}</span></a>
 </header>
 <section class="pr-banner">
   <div class="container pr-banner__layout">
     <div>
-      <p class="pr-banner__eyebrow">Overview · ${e(count(o.total, 'token'))}</p>
-      <h1 class="pr-banner__title">Design system</h1>
+      <p class="pr-banner__eyebrow">Overview · ${e(count(o.total, words.value))}</p>
+      <h1 class="pr-banner__title">${words.title}</h1>
       <div class="commits"><span class="commit"><b>Made from</b><span class="commit__branch">design-system/tokens.css</span>${sha ? `<span class="sha">${e(sha)}</span>` : ''}</span></div>
-      <p class="pr-banner__note">Every token, grouped by what it is for. This page is made from tokens.css each time the board is built.</p>
+      <p class="pr-banner__note">${words.note}</p>
     </div>
     <nav class="change-summary" aria-label="Sections">${summary
       .filter(([n]) => n > 0)
@@ -244,7 +250,7 @@ ${topBarStart(product.name, 'Design system', '../_viewer/', input.framed ?? fals
 ${parts.join('\n')}
 <footer class="page-foot">
   <span>Made from design-system/tokens.css${sha ? ` at ${e(sha)}` : ''}${when ? `, ${e(when)}` : ''}.</span>
-  <span>Roles come from token names and the comments next to them.</span>
+  <span>${words.foot}</span>
 </footer>
 </main>
 <script src="../_viewer/viewer.js"></script>

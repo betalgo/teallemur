@@ -1,0 +1,43 @@
+{
+  "lang": "es",
+  "order": {
+    "title": "¿Qué te preparamos?",
+    "lede": "Pide ahora y recógelo en la barra en {{placed.minutes}} minutos.",
+    "button": "Pedir por {{order.total}}",
+    "closed": "Está cerrado",
+    "closedLede": "Puedes volver a pedir a partir de las {{hours.opens}}.",
+    "see": "Ver qué hacemos",
+    "items": [
+      {
+        "name": "Café con leche",
+        "price": "€3.20",
+        "note": "Leche de avena sin coste extra",
+        "chosen": "yes"
+      },
+      {
+        "name": "Café de filtro",
+        "price": "€2.60"
+      },
+      {
+        "name": "Rollo de canela",
+        "price": "€2.80",
+        "note": "Horneado esta mañana",
+        "chosen": "yes"
+      },
+      {
+        "name": "Sándwich caliente de queso",
+        "price": "€5.40"
+      }
+    ]
+  },
+  "placed": {
+    "title": "Listo en {{placed.minutes}} minutos",
+    "lede": "Te llamaremos por tu nombre en la barra.",
+    "back": "Pedir algo más"
+  },
+  "ahead": {
+    "title": "Pide antes. Sáltate la cola.",
+    "line": "Escanea, pide y recoge en {{placed.minutes}} minutos.",
+    "open": "Abierto de {{hours.opens}} a {{hours.closes}}"
+  }
+}

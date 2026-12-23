@@ -89,8 +89,8 @@ function rememberSize(ctx: Context, id: string): void {
 }
 
 /** A search field: the icon, the input, and "/" or the number found. */
-function searchField(fill: boolean): { el: HTMLElement; input: HTMLInputElement; status: HTMLElement } {
-  const input = h('input', { attrs: { type: 'search', placeholder: 'Search screens', 'aria-label': 'Search screens', autocomplete: 'off' } });
+export function searchField(fill: boolean, what = 'Search screens'): { el: HTMLElement; input: HTMLInputElement; status: HTMLElement } {
+  const input = h('input', { attrs: { type: 'search', placeholder: what, 'aria-label': what, autocomplete: 'off' } });
   const status = h('span', { class: 'dv-search-status' }, h('kbd', { class: 'kbd', text: '/' }));
   const el = h('label', { class: `search-field${fill ? ' search-field--fill' : ' desktop-only'}` }, icon('search'), input, status);
   return { el, input, status };

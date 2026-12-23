@@ -1,5 +1,9 @@
 # Downloads
 
+This page is about a repo of screens. In a repo written as pieces a design names
+its files with `"download"` in `design.json`: see
+[Images for other sites](../skills/teallemur/pieces.md#images-for-other-sites).
+
 A page that has a ready file to hand out, such as an exported PNG or an SVG
 master, names it:
 

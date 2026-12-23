@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "design.json, written as pieces",
+  "description": "Describes a design repo written as pieces: its versions, its pieces and how they connect. schemaVersion 2.",
+  "type": "object",
+  "required": ["schemaVersion", "name", "slug", "groups", "pieces"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "description": "Optional path or URL of this schema, for editors.", "type": "string" },
+    "schemaVersion": { "description": "Version of this schema. Always 2.", "const": 2 },
+    "name": { "description": "The project's name.", "type": "string", "minLength": 1 },
+    "slug": { "description": "Lowercase kebab-case path of the project on the hub. Never changes once set.", "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "about": { "description": "One line about the project.", "type": "string", "minLength": 1 },
+    "lang": { "description": "The language of the designs, as an HTML lang value. {{names}} come from the content. Default: en.", "type": "string", "minLength": 2 },
+    "word": {
+      "description": "What the project calls its designs: one, and many. Default: design, designs.",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "styles": {
+      "description": "The CSS files every design uses, in order. Default: design-system/tokens.css, design-system/components.css and style.css, where they exist.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "versions": {
+      "description": "The ways every design can look, named by the project: devices, languages, themes.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["label", "options"],
+        "additionalProperties": false,
+        "properties": {
+          "label": { "type": "string", "minLength": 1 },
+          "options": { "description": "Option id to its name. The first one is shown first.", "type": "object", "additionalProperties": { "type": "string", "minLength": 1 } },
+          "groups": { "description": "The groups whose designs come in this version. Default: every group.", "type": "array", "minItems": 1, "items": { "type": "string" } }
+        }
+      }
+    },
+    "size": {
+      "description": "The window designs are shown in: [width, height] in CSS pixels, or one per version option. A piece can have its own.",
+      "type": ["array", "object"]
+    },
+    "groups": {
+      "description": "The project's sections, in order: id to title.",
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
+    "pieces": {
+      "description": "Everything that is designed, by id. Each has pieces/<id>.html.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["name", "group"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "group": { "description": "A key of groups.", "type": "string", "minLength": 1 },
+          "part": { "description": "True for something other pieces are made from.", "type": "boolean" },
+          "size": { "description": "As the project's size, for this piece.", "type": ["array", "object"] },
+          "states": {
+            "description": "The situations this piece can be in: id to name, or to a name and details of its own. \"normal\" is the usual one.",
+            "type": "object",
+            "additionalProperties": {
+              "type": ["string", "object"],
+              "minLength": 1,
+              "required": ["name"],
+              "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "details": { "description": "Facts for this state, added to the piece's.", "type": "object", "additionalProperties": { "type": ["string", "number"] } },
+                "download": { "description": "As the piece's, for this state.", "type": ["string", "array", "object"] }
+              }
+            }
+          },
+          "only": {
+            "description": "The version options this piece exists in, when not all: version id to option ids.",
+            "type": "object",
+            "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+          },
+          "details": { "description": "Facts shown next to the piece: name to text. {{names}} come from the content.", "type": "object", "additionalProperties": { "type": ["string", "number"] } },
+          "download": { "description": "The finished file to hand out for this design, or a list of them: paths under design-system/assets/. Or one of these per version option.", "type": ["string", "array", "object"] },
+          "frame": { "description": "The media template the design is shown in, for example linkedin-feed-post, or one per version option.", "type": ["string", "object"] },
+          "sample": { "description": "Values a part is shown with on its own.", "type": "object" },
+          "class": { "description": "Classes on this design's <body>.", "type": "string" }
+        }
+      }
+    },
+    "connections": {
+      "description": "What leads to what when no button does. Buttons say it themselves with data-goes.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["from", "to"],
+        "additionalProperties": false,
+        "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "note": { "type": "string" } }
+      }
+    },
+    "stories": { "description": "What the project calls its maps, for example Campaigns. Default: Stories.", "type": "string", "minLength": 1 },
+    "maps": {
+      "description": "Stories drawn as maps, by id.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["name", "at"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "at": { "description": "Each step, as piece or piece:state, to its [column, row].", "type": "object", "additionalProperties": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } } },
+          "plays": {
+            "description": "Walks through the map, each with a name and its steps in order.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "steps"],
+              "additionalProperties": false,
+              "properties": { "name": { "type": "string", "minLength": 1 }, "steps": { "type": "array", "minItems": 2, "items": { "type": "string" } } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

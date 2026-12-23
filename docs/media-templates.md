@@ -1,5 +1,10 @@
 # Media templates
 
+This page is about a repo of screens. In a repo written as pieces a design names
+its template with `"frame"` in `design.json`: see
+[Images for other sites](../skills/teallemur/pieces.md#images-for-other-sites).
+The templates and their sizes are the same.
+
 A media page, such as a profile banner, a company cover or a feed image, is a
 screen made at its exact upload size (a viewport of that size in
 `design.json`) that names its template:

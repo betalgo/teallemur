@@ -1,0 +1,50 @@
+{
+  "lang": "en",
+  "brand": "Corner Café",
+  "hours": {
+    "opens": "7:30",
+    "closes": "16:00"
+  },
+  "order": {
+    "title": "What can we make you?",
+    "lede": "Order now and pick it up at the bar in {{placed.minutes}} minutes.",
+    "button": "Order for {{order.total}}",
+    "total": "€6.00",
+    "closed": "We’re closed",
+    "closedLede": "You can order again from {{hours.opens}}.",
+    "see": "See what we make",
+    "items": [
+      {
+        "name": "Flat white",
+        "price": "€3.20",
+        "note": "Oat milk, no extra charge",
+        "chosen": "yes"
+      },
+      {
+        "name": "Filter coffee",
+        "price": "€2.60"
+      },
+      {
+        "name": "Cinnamon bun",
+        "price": "€2.80",
+        "note": "Baked this morning",
+        "chosen": "yes"
+      },
+      {
+        "name": "Cheese toastie",
+        "price": "€5.40"
+      }
+    ]
+  },
+  "placed": {
+    "minutes": "8",
+    "title": "Ready in {{placed.minutes}} minutes",
+    "lede": "We’ll call your name at the bar.",
+    "back": "Order something else"
+  },
+  "ahead": {
+    "title": "Order ahead. Skip the line.",
+    "line": "Scan, order, pick it up in {{placed.minutes}} minutes.",
+    "open": "Open {{hours.opens}} to {{hours.closes}}"
+  }
+}

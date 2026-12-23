@@ -23,6 +23,8 @@ export const ICONS = {
   keyRight: '<path d="M3.5 8h9M9 4.5l3.5 3.5L9 11.5"/>',
   keyUp: '<path d="M8 12.5v-9M4.5 7L8 3.5 11.5 7"/>',
   keyDown: '<path d="M8 3.5v9M4.5 9L8 12.5 11.5 9"/>',
+  play: '<path d="M5 3.5v9l7.5-4.5z"/>',
+  pause: '<path d="M5.5 3.5v9M10.5 3.5v9"/>',
   blank: '',
 } as const;
 

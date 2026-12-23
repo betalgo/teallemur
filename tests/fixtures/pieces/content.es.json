@@ -1,0 +1,10 @@
+{
+  "lang": "es",
+  "signIn": {
+    "title": "Entra en {{brand}}",
+    "button": "Entrar"
+  },
+  "home": {
+    "title": "Tus pedidos"
+  }
+}

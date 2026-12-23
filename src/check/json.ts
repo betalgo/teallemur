@@ -17,6 +17,9 @@ export interface ParsedJson {
   lines: Map<string, number>;
 }
 
+/** Far deeper than any real file; deeper ones would run out of stack. */
+const MAX_DEPTH = 200;
+
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 
 export function parseJson(source: string): ParsedJson {
@@ -24,6 +27,7 @@ export function parseJson(source: string): ParsedJson {
   const lineAt = lineIndex(text);
   const lines = new Map<string, number>();
   let i = 0;
+  let depth = 0;
 
   const fail = (message: string): never => {
     throw new JsonSyntaxError(message, lineAt(Math.min(i, text.length)));
@@ -59,18 +63,26 @@ export function parseJson(source: string): ParsedJson {
     ws();
     lines.set(ptr, lineAt(i));
     const c = text[i];
+    if ((c === '{' || c === '[') && ++depth > MAX_DEPTH) fail(`nested more than ${MAX_DEPTH} deep`);
     if (c === '{') {
       i++;
       const obj: Record<string, unknown> = {};
       ws();
       if (text[i] === '}') {
         i++;
+        depth--;
         return obj;
       }
       for (;;) {
         ws();
         if (text[i] !== '"') fail('expected a property name');
+        const start = i;
         const key = str();
+        // Setting this name would change what the object is, not what is in it.
+        if (key === '__proto__') {
+          i = start;
+          fail('"__proto__" can\'t be used as a name');
+        }
         ws();
         if (text[i] !== ':') fail('expected ":"');
         i++;
@@ -82,6 +94,7 @@ export function parseJson(source: string): ParsedJson {
         }
         if (text[i] === '}') {
           i++;
+          depth--;
           return obj;
         }
         fail('expected "," or "}"');
@@ -93,6 +106,7 @@ export function parseJson(source: string): ParsedJson {
       ws();
       if (text[i] === ']') {
         i++;
+        depth--;
         return arr;
       }
       for (;;) {
@@ -104,6 +118,7 @@ export function parseJson(source: string): ParsedJson {
         }
         if (text[i] === ']') {
           i++;
+          depth--;
           return arr;
         }
         fail('expected "," or "]"');

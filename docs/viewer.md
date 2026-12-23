@@ -1,5 +1,8 @@
 # The viewer
 
+This page describes the board of a repo of screens. For the other kind, see
+[A project written as pieces](#a-project-written-as-pieces).
+
 The viewer's look comes from the tool's own design repo: see
 [Design source](development.md#design-source). Paper, ink and one accent; the designs on the
 wall stay the loudest thing on screen.
@@ -57,7 +60,8 @@ product first; everything else in them stays. See
 [`build`](commands.md#build).
 
 **Design system overview.** Each build makes one page per product from its
-`design-system/tokens.css`, opened from the overview card. It works for any
+`design-system/tokens.css`, opened from the overview card. In a repo written
+as pieces it is called Colours and type, as on the project page. It works for any
 naming:
 
 - **Colours** by role: grounds and surfaces, text, accent, lines, status,
@@ -181,3 +185,40 @@ then head if the base target is unavailable. Invalid selectors and missing
 targets are ignored. Modified clicks keep their normal browser behavior.
 The viewer attaches event listeners from the parent page and leaves design files
 unchanged. No design-repo build step is needed.
+
+## A project written as pieces
+
+A repo [written as pieces](../skills/teallemur/pieces.md) opens on its project
+page instead of a board. Nothing in it approves, edits or decides.
+
+- **The project page** has a door to each section the project has: its stories,
+  its groups, its colours and type, its image files. Open pull requests
+  (`--reviews`) come first. `/` focuses the search.
+- **A design** opens in a window of its own, at its real size, scaled to fit. Its
+  buttons work: a click goes to the first place in the button's `data-goes`.
+  Beside it are its states, where its buttons lead, its details, what it is made
+  from and where it is used. `Esc` goes up one level. A design with a finished
+  file has a **Download** button for exactly that file. An image with a media
+  template shows on its own or in its site's outline, on a computer or a phone.
+- **Versions** switch in the top bar: up to four options of the first version as
+  buttons, the rest as menus. A version no design in view comes in isn't there. A design that doesn't come in the option picked
+  shows its closest one and says so.
+- **A story** is a map. Each line starts on the button that is pressed and ends
+  at the page it opens; only the lines its walks follow are drawn. On phones the
+  steps stand under each other. Playing a walk shows its pages one after
+  another and rings the button that is pressed next. With reduced motion it
+  waits for **Next**. The arrow keys move along it.
+- **A preview** opens on the list of changes. Each change is one line, however
+  many designs it shows on; choosing it shows every place, before and after, side
+  by side or as an overlay, with changed words ringed. A part that came or went
+  is one line with every design it is on. More than three values of one list, and
+  numbers a design only draws with, such as the height of a bar, are one line for
+  the list. **Version** switches the whole project between now and with the
+  update. The number of designs a colour
+  or a style shows on can be too high, never too low: a design counts when it
+  uses the style, even where the difference can't be seen.
+- **Addresses:** every place has one, for example
+  `#/order:closed?device=phone`, `#/map/first-order` and `#/update/2`.
+
+The buttons work only when the site is served: see
+[Serving it locally](output.md#serving-it-locally).

@@ -9,6 +9,9 @@
 
 import type { Cell, Viewport } from '../model.ts';
 
+/** What names a frame: its page, which side it is on, and its size. */
+export type FrameKey = Pick<Cell, 'path' | 'root' | 'viewport'>;
+
 /** Whether a document's window scrolls: not when its root, or its body under a visible root, hides what overflows. */
 function scrolls(doc: Document): boolean {
   const view = doc.defaultView;
@@ -135,10 +138,10 @@ export interface PageGroup {
   /** Forgets the boxes, before the group's frames are drawn again. */
   clear(): void;
   /** Wraps an iframe maker so each frame it makes measures its page, a page of `cell`. */
-  frames(cell: Cell, make: () => HTMLIFrameElement): () => HTMLIFrameElement;
+  frames(cell: FrameKey, make: () => HTMLIFrameElement): () => HTMLIFrameElement;
 }
 
-const keyOf = (cell: Pick<Cell, 'path' | 'root' | 'viewport'>): string => `${cell.root}:${cell.path}@${cell.viewport}`;
+const keyOf = (cell: FrameKey): string => `${cell.root}:${cell.path}@${cell.viewport}`;
 
 /**
  * The page heights measured during this visit, by frame, so frames drawn
@@ -156,7 +159,7 @@ export class PageHeights {
     this.steady = steady;
   }
 
-  group(cells: Cell[]): PageGroup {
+  group(cells: FrameKey[]): PageGroup {
     const size = Math.max(1, ...cells.map((c) => this.viewports.get(c.viewport)?.height ?? 1));
     const keys = cells.map(keyOf);
     const boxes: ((height: number) => void)[] = [];

@@ -1,0 +1,25 @@
+{
+  "lang": "en",
+  "brand": "Corner Café",
+  "signIn": {
+    "title": "Sign in to {{brand}}",
+    "button": "Sign in",
+    "wrong": "Wrong email or password."
+  },
+  "home": {
+    "title": "Your orders",
+    "nothing": "Nothing ordered yet. {{brand}} opens at 8.",
+    "orders": [
+      {
+        "name": "Flat white",
+        "price": "3.20",
+        "note": "Oat milk"
+      },
+      {
+        "name": "Cinnamon bun",
+        "price": "2.80"
+      }
+    ]
+  },
+  "poster": "Order ahead, skip the line"
+}

@@ -1,0 +1,1 @@
+{ "rule": "pieces/missing-file", "from": "pieces", "remove":["pieces/card.html"] }

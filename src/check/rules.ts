@@ -22,6 +22,25 @@ export const RULES = {
   'explorations/missing-readme': 'An exploration has no README.md.',
   'explorations/bad-option': 'An exploration has an option folder other than a, b, c or d.',
   'archive/removed-without-archive': 'A screen, component page or asset in the base is missing in the head and was not moved to archive/.',
+
+  // A repo written as pieces (schemaVersion 2).
+  'content/invalid': 'A content file is not valid JSON, is not an object, or names an option no version has.',
+  'pieces/bad-template': 'A piece has a tag that is incomplete, never closed or closed twice, or is put inside itself.',
+  'pieces/missing-word': 'A piece, the content or a detail uses a name the content does not have.',
+  'pieces/unknown-piece': 'A <piece> names a piece that design.json does not list.',
+  'pieces/unknown-version': 'A version, option or state is named that the project does not define.',
+  'pieces/missing-size': 'A piece has no size for one of its versions.',
+  'pieces/missing-file': 'A piece, a stylesheet or a picture a design shows is not in the repo.',
+  'pieces/unlisted-file': 'A file under pieces/ does not belong to a piece in design.json.',
+  'pieces/too-many': 'The project would expand to more pages than the tool builds, or one page is far too long.',
+  'connections/unknown-step': 'A button, a connection, a map or a walk names a design or state that does not exist.',
+  'connections/same-place': 'Two steps of a map stand on the same place.',
+  'connections/nothing-leads': 'A walk goes from one step to another that no button or connection leads to.',
+} as const;
+
+/** Advice, by stable ID. It is printed but never fails the check. */
+export const WARNINGS = {
+  'content/split-sentence': 'A sentence is split over several content values.',
 } as const;
 
 export type RuleId = keyof typeof RULES;

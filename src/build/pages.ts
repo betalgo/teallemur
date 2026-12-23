@@ -4,7 +4,7 @@
 import { join } from 'node:path';
 import { metaContent, parseHtml, titleText } from '../check/html.ts';
 import { downloadTarget } from '../check/index.ts';
-import { compare, isFile, readText } from '../files.ts';
+import { compare, isRepoFile, readText } from '../files.ts';
 import { assetFile } from '../images.ts';
 import { BRAND_PAGE_PATH, COMPONENT_PAGE_PATH, EXPLORATION_SCREEN_PATH, SCREEN_PATH, isHtml, pageKind, type PageKind } from '../layout.ts';
 import type { AssetFile, DesignJson } from '../model.ts';
@@ -66,7 +66,7 @@ export function readPage(root: string, path: string, design: DesignJson): PageIn
     order,
     note,
     frame,
-    download: target && isFile(join(root, target)) ? assetFile(root, target) : null,
+    download: target && isRepoFile(root, target) ? assetFile(root, target) : null,
   };
   let m = SCREEN_PATH.exec(path);
   if (m) {

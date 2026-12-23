@@ -1,13 +1,14 @@
-// Viewer entry point. Reads the page's embedded data and mounts the board or
-// the preview; on pages without data (the hub) it scales the thumbnails and
+// Viewer entry point. Reads the page's embedded data and mounts the board, the
+// preview or a project written as pieces; on pages without data (the hub) it scales the thumbnails and
 // wires the review list. It only loads files from the site itself.
 
-import type { ViewerData } from '../model.ts';
+import type { ProjectData, ViewerData } from '../model.ts';
 import { Board } from './board.ts';
 import { Context } from './context.ts';
 import { h } from './dom.ts';
 import { openFocus } from './focus.ts';
 import { mountPreview } from './preview.ts';
+import { mountProject } from './project.ts';
 import { boardTopBar, rememberedSize } from './topbar.ts';
 import { TreeMemory, sidebar } from './sidebar.ts';
 import { mountRoutes } from './routes.ts';
@@ -78,7 +79,12 @@ function start(): void {
     mountReviewPanel(document);
     return;
   }
-  const ctx = new Context(JSON.parse(raw) as ViewerData);
+  const data = JSON.parse(raw) as ViewerData | ProjectData;
+  if (data.kind === 'project') {
+    mountProject(data, app);
+    return;
+  }
+  const ctx = new Context(data);
   if (ctx.data.kind === 'preview' && ctx.data.preview) mountPreview(ctx, app);
   else mountBoard(ctx, app);
   mountRoutes(ctx, (cell, trigger) => openFocus(ctx, cell, trigger));

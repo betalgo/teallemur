@@ -2,7 +2,7 @@
 // product that fails the check, and the shared page head.
 
 import { escapeHtml } from '../check/text.ts';
-import type { CommitInfo, Finding, ViewerData } from '../model.ts';
+import type { CommitInfo, Finding, ProjectData, ViewerData } from '../model.ts';
 import { formatFinding } from '../check/index.ts';
 import { COMMAND, PRODUCT_NAME } from '../product.ts';
 import { count, dayTime, shortSha } from '../viewer/format.ts';
@@ -39,9 +39,9 @@ export function embedJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c');
 }
 
-export function viewerPage(title: string, data: ViewerData, assetPrefix: string): string {
+export function viewerPage(title: string, data: ViewerData | ProjectData, assetPrefix: string): string {
   // The board's overview card shows the product's fonts.
-  const fonts = data.kind === 'board' ? data.board.find((s) => s.overview)?.overview?.fonts : undefined;
+  const fonts = data.kind === 'project' ? undefined : data.kind === 'board' ? data.board.find((s) => s.overview)?.overview?.fonts : undefined;
   const extra = fonts ? `<link rel="stylesheet" href="${assetPrefix}${fonts}">\n` : '';
   return `${head(title, VIEWER_CSP, `${assetPrefix}_viewer/`, extra)}
 <body class="dv-body dv-page-${data.kind}">

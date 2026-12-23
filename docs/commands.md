@@ -3,12 +3,13 @@
 ```text
 teallemur check <repo> [--base <dir>]
 teallemur build <repo> --out <dir> [--commit <sha>] [--base <dir> [--base-commit <sha>]] [--label <text>] [--reviews <file>] [--framed]
+teallemur look <repo> --out <dir> [--compare <dir>] [--only <name,name>]
 teallemur hub --out <dir> --title <text> [--reviews <file>]
 teallemur --version | --help
 ```
 
 Exit codes for every command: `0` success, `1` check findings (or a build of a
-repo that fails the check), `2` usage or I/O error.
+repo that fails the check, or something `look` found), `2` usage or I/O error.
 
 ## `check`
 
@@ -22,11 +23,13 @@ path:line: rule-id: message
 `path` is relative to the repo, with forward slashes. Findings that are not
 tied to a line (a missing file, a directory, a page without a `<title>`) use
 line `1`. A summary goes to stderr. Every finding is an error; the exit code is
-`1` when there is at least one.
+`1` when there is at least one. For a repo written as pieces, advice may follow
+on stderr, starting with `warning:`; it doesn't change the exit code.
 
 With `--base <dir>` (a checkout of the base branch) it also enforces the
 archive rule: work that exists in the base may not disappear from the head
-unless it moved to `archive/`.
+unless it moved to `archive/`. A repo written as pieces has no such rule: its
+preview says what is gone.
 
 ## `build`
 
@@ -39,6 +42,9 @@ reads.
 - **Preview** (`--base <dir>`): a before/after page for a change, plus the full
   board at head. `--label` is shown in the preview banner, for example
   `PR 12: onboarding options`.
+
+A repo written as pieces builds a project instead of a board, and its preview is
+a list of changes: see [the viewer](viewer.md#a-project-written-as-pieces).
 
 The pages and the manifest show the commit each folder holds, which the build
 reads from git. A folder without git history, such as an unpacked source
@@ -68,6 +74,36 @@ If the check finds errors, the build does not write a board. When
 manifest with `"kind": "error"` under `<out>/<slug>/` instead, so the hub can
 show an error card; otherwise it writes nothing. Either way it prints the
 findings and exits `1`.
+
+## `look`
+
+Takes a picture of every design in every version, for whoever made them to look
+at, and lists what a picture shows is broken. Works for both kinds of repo.
+
+```sh
+teallemur look my-design --out pictures
+```
+
+- Runs the check first. With findings it prints them and takes no pictures.
+- Saves one PNG per page, as wide as its window and as long as the page. Fonts
+  are loaded, motion is asked to be reduced, and animations are at their end. The names are
+  `<piece>--<state>--<option>.png`, or `<flow>--<screen>--<state>--<size>.png` in
+  a repo of screens.
+- Prints one line per problem to stdout: words that are cut off or run off the
+  edge, and a page that scrolls sideways. Pages longer than their window are
+  named on stderr: right for a page that scrolls, wrong for an image.
+- `--only order,post` takes the pictures of those pieces only (in a repo of
+  screens, of the names that start so).
+- `--compare <dir>` compares each picture with the one of the same name in that
+  folder and prints how much of it differs, and where. It saves a copy with the
+  difference marked as `<name>--differs.png`. Browsers smooth the edges of
+  letters and shapes differently; that alone doesn't count as a difference.
+- Exits `1` when something is broken or a compared picture differs.
+
+It uses the Chrome, Edge or Chromium that is installed, or the one the
+`CHROME_PATH` environment variable names, without a window and without network
+access. With none it says so and exits `2`. `check` and `build` never start a
+browser.
 
 ## `hub`
 

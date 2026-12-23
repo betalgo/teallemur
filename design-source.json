@@ -1,6 +1,6 @@
 {
   "repository": "betalgo/teallemur-design",
-  "commit": "739d3bbda79c47f460667a75c0011af62425a6b9",
+  "commit": "a326dfe5f537e0d13f927f6fb22da4a098f51fdd",
   "files": [
     { "from": "design-system/assets/teallemur-mark.svg", "to": "src/viewer/design/assets/mark.svg" },
     { "from": "design-system/assets/teallemur-mark-16.svg", "to": "src/viewer/design/assets/mark-16.svg" },
