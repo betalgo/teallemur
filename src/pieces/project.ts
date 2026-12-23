@@ -1,0 +1,400 @@
+// A design repo written as pieces (design.json with schemaVersion 2): loads
+// it, expands its pieces into static pages and says what is wrong with it.
+
+import { join } from 'node:path';
+import schema from '../../schema/design-2.schema.json' with { type: 'json' };
+import { attrValue, parseHtml } from '../check/html.ts';
+import { JsonSyntaxError, escapePointer, lineForPointer, parseJson, type ParsedJson } from '../check/json.ts';
+import type { RuleId } from '../check/rules.ts';
+import { validate } from '../check/schema.ts';
+import { KEBAB, decodeEntities, escapeHtml, lineIndex } from '../check/text.ts';
+import { isFile, listDir, readText } from '../files.ts';
+import { COMPONENTS_CSS, TOKENS_CSS } from '../layout.ts';
+import type { Finding } from '../model.ts';
+import { PAGE_BUDGET, expandPiece, fillText, parseTemplate, walkNodes, type Scope, type Template, type Value } from './template.ts';
+
+export const PIECES_DIR = 'pieces';
+export const PAGES_DIR = 'pages';
+export const CONTENT_JSON = 'content.json';
+export const STYLE_CSS = 'style.css';
+/** content.<option>.json: only what differs for that version option. */
+export const OPTION_CONTENT = /^content\.(.+)\.json$/;
+
+/** The state every piece has; a step without a state means this one. */
+export const NORMAL = 'normal';
+
+/** The most pages a project may expand to: well under the hosted build's limit on output files. */
+export const MAX_PAGES = 2000;
+
+type Size = [number, number];
+type Sizes = Size | Record<string, Size>;
+type Details = Record<string, string | number>;
+
+export interface PieceJson {
+  name: string;
+  group: string;
+  part?: boolean;
+  size?: Sizes;
+  states?: Record<string, string | { name: string; details?: Details }>;
+  only?: Record<string, string[]>;
+  details?: Details;
+  sample?: Scope;
+  class?: string;
+}
+
+export interface PiecesJson {
+  schemaVersion: 2;
+  name: string;
+  slug: string;
+  about?: string;
+  lang?: string;
+  word?: [string, string];
+  styles?: string[];
+  versions?: Record<string, { label: string; options: Record<string, string> }>;
+  size?: Sizes;
+  groups: Record<string, string>;
+  pieces: Record<string, PieceJson>;
+  connections?: { from: string; to: string; note?: string }[];
+  maps?: Record<string, { name: string; at: Record<string, [number, number]>; plays?: { name: string; steps: string[] }[] }>;
+}
+
+/** One expanded page: a piece in one state and one option of every version. */
+export interface Page {
+  /** Path in the built project, for example "pages/sign-in--wrong--phone.html". */
+  path: string;
+  piece: string;
+  state: string;
+  versions: Record<string, string>;
+  width: number;
+  height: number;
+  html: string;
+  details: Record<string, string>;
+  /** Each button that leads somewhere, in page order: the steps it can lead to, the usual one first. */
+  goes: string[][];
+}
+
+export interface Project {
+  design: PiecesJson;
+  pages: Page[];
+  /** Piece id to the parts it is made from, in order of first use. */
+  madeFrom: Record<string, string[]>;
+  templates: Map<string, Template>;
+  content: Scope;
+}
+
+export interface LoadedProject {
+  /** Null when there is too much wrong to expand it. */
+  project: Project | null;
+  findings: Finding[];
+}
+
+/** Files a project's pages load: copied into the built site and checked as they are. */
+export function isProjectFile(path: string): boolean {
+  return /^(design-system|assets)\//.test(path) || /^[^/]+\.css$/.test(path);
+}
+
+export const pieceFile = (piece: string): string => `${PIECES_DIR}/${piece}.html`;
+
+/** A piece in a state, as maps, connections and data-goes name it: "home", "home:empty". */
+export const stepName = (piece: string, state: string): string => (state === NORMAL ? piece : `${piece}:${state}`);
+const asStep = (written: string): string => (written.endsWith(`:${NORMAL}`) ? written.slice(0, -NORMAL.length - 1) : written);
+
+export function statesOf(p: PieceJson): string[] {
+  const own = Object.keys(p.states ?? {});
+  return own.includes(NORMAL) ? own : [NORMAL, ...own];
+}
+
+export function stateName(p: PieceJson, state: string): string {
+  const s = p.states?.[state];
+  return (typeof s === 'object' ? s.name : s) ?? 'Normal';
+}
+
+/** The CSS files every page links, in order. */
+export function stylesOf(root: string, design: PiecesJson): string[] {
+  return design.styles ?? [TOKENS_CSS, COMPONENTS_CSS, STYLE_CSS].filter((f) => isFile(join(root, f)));
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** b over a, group by group; a list replaces a list. */
+function merge(a: Value, b: Value): Value {
+  if (!isRecord(a) || !isRecord(b)) return b;
+  const out: Record<string, Value> = { ...(a as Record<string, Value>) };
+  for (const [k, v] of Object.entries(b as Record<string, Value>)) out[k] = Object.hasOwn(out, k) ? merge(out[k] as Value, v) : v;
+  return out;
+}
+
+/** Every text in a JSON value, with its pointer. */
+function* texts(value: Value, pointer = ''): Generator<[pointer: string, text: string]> {
+  if (typeof value === 'string') yield [pointer, value];
+  else if (typeof value === 'object' && value !== null) for (const [k, v] of Object.entries(value)) yield* texts(v, `${pointer}/${escapePointer(k)}`);
+}
+
+export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
+  const findings: Finding[] = [];
+  const said = new Set<string>();
+  // The same problem shows on every page a piece expands to; it is one finding.
+  const report = (path: string, line: number, rule: RuleId, message: string): void => {
+    const key = `${path}\0${line}\0${message}`;
+    if (!said.has(key)) findings.push({ path, line, rule, message });
+    said.add(key);
+  };
+  const inDesign = (pointer: string, rule: RuleId, message: string): void => report('design.json', lineForPointer(parsed.lines, pointer), rule, message);
+
+  for (const e of validate(schema, parsed.value)) inDesign(e.pointer, 'design-json/invalid', `${e.pointer || '(root)'} ${e.message}`);
+  if (findings.length > 0) return { project: null, findings };
+  const design = parsed.value as PiecesJson;
+  checkNames(design, inDesign);
+  if (findings.length > 0) return { project: null, findings };
+
+  const versions = Object.entries(design.versions ?? {});
+  const pieces = Object.entries(design.pieces);
+
+  const contents = readContents(root, new Set(versions.flatMap(([, v]) => Object.keys(v.options))), report);
+  const content = contents.get('') ?? {};
+  for (const [id, p] of pieces) {
+    for (const [pointer, text] of texts(p.sample ?? {})) fillText(text, content, (m) => inDesign(`/pieces/${id}/sample${pointer}`, 'pieces/missing-word', m));
+  }
+
+  const templates = new Map<string, Template>();
+  const lines = new Map<string, (offset: number) => number>();
+  const states = new Set(pieces.flatMap(([, p]) => statesOf(p)));
+  for (const [id] of pieces) {
+    const path = pieceFile(id);
+    if (!isFile(join(root, path))) {
+      inDesign(`/pieces/${id}`, 'pieces/missing-file', `"${id}" has no file; write ${path}`);
+      templates.set(id, { nodes: [], errors: [] });
+      continue;
+    }
+    const src = readText(join(root, path));
+    const lineAt = lineIndex(src);
+    const t = parseTemplate(src);
+    templates.set(id, t);
+    lines.set(id, lineAt);
+    for (const e of t.errors) report(path, lineAt(e.offset), 'pieces/bad-template', e.message);
+    for (const n of walkNodes(t.nodes)) {
+      for (const r of n.kind === 'only' ? n.rules : []) {
+        if (r.name === 'has') continue;
+        const line = lineAt(r.offset);
+        const options = design.versions?.[r.name]?.options;
+        if (r.name !== 'state' && !options) report(path, line, 'pieces/unknown-version', `<only ${r.name}="…">: "${r.name}" isn't a version of this project`);
+        else for (const o of r.allowed) {
+          if (options ? !Object.hasOwn(options, o) : !states.has(o)) report(path, line, 'pieces/unknown-version', options ? `${r.name} has no option called "${o}"` : `no piece has a state called "${o}"`);
+        }
+      }
+    }
+  }
+  for (const e of listDir(join(root, PIECES_DIR))) {
+    const id = /^(.+)\.html$/.exec(e.name)?.[1];
+    if (e.dir || id === undefined || !Object.hasOwn(design.pieces, id)) {
+      report(`${PIECES_DIR}/${e.name}`, 1, 'pieces/unlisted-file', e.dir || id === undefined ? 'pieces/ holds only <piece>.html files' : `"${id}" is not in design.json's pieces, so nobody will see it`);
+    }
+  }
+  design.styles?.forEach((s, i) => {
+    if (!isProjectFile(s) || !isFile(join(root, s))) inDesign(`/styles/${i}`, 'pieces/missing-file', `${s} is not a CSS file at the top of the repo or in design-system/`);
+  });
+
+  const count = pageCount(design);
+  if (count > MAX_PAGES) {
+    const by = versions.map(([, v]) => `${v.label} (${Object.keys(v.options).length})`).join(' and ');
+    inDesign('/versions', 'pieces/too-many', `the project would have ${count} pages; the most is ${MAX_PAGES}. Every design and state is multiplied by ${by || 'its states'}; use "only" for designs that don't need them all`);
+    return { project: null, findings };
+  }
+
+  const combos = versions.reduce<Record<string, string>[]>((l, [id, v]) => l.flatMap((c) => Object.keys(v.options).map((o) => ({ ...c, [id]: o }))), [{}]);
+  const steps = new Set(pieces.filter(([, p]) => !p.part).flatMap(([id, p]) => statesOf(p).map((s) => stepName(id, s))));
+  const styles = stylesOf(root, design);
+  const madeFrom: Record<string, string[]> = {};
+  const pages: Page[] = [];
+  for (const [id, p] of pieces) {
+    const own: string[] = (madeFrom[id] = []);
+    const shown = combos.filter((c) => Object.entries(p.only ?? {}).every(([v, l]) => l.includes(c[v] ?? '')));
+    // A part is judged in the designs it is in, so on its own it is shown in one version only.
+    for (const picked of p.part ? shown.slice(0, 1) : shown) {
+      const options = Object.values(picked);
+      const words = options.reduce<Scope>((c, o) => merge(c, contents.get(o) ?? {}) as Scope, content);
+      const size = sizeOf(design, p, options);
+      if (!size) inDesign(`/pieces/${id}`, 'pieces/missing-size', `"${id}" has no size${options.length > 0 ? ` for ${options.join(', ')}` : ''}; add "size" to it or to the project`);
+      for (const state of statesOf(p)) {
+        const body = expandPiece(id, p.sample ?? {}, {
+          versions: picked,
+          state,
+          content: words,
+          template: (name) => templates.get(name) ?? null,
+          used: (name) => void (own.includes(name) || own.push(name)),
+          problem: (piece, offset, rule, message) => report(pieceFile(piece), lines.get(piece)?.(offset) ?? 1, rule, message),
+          budget: PAGE_BUDGET,
+        });
+        const goes = parseHtml(body)
+          .tags.map((t) => decodeEntities(attrValue(t, 'data-goes') ?? '').split(/\s+/).filter(Boolean).map(asStep))
+          .filter((l) => l.length > 0);
+        for (const target of goes.flat()) {
+          if (steps.has(target)) continue;
+          const at = findIn(root, [id, ...own].map(pieceFile), target);
+          report(at.path, at.line, 'connections/unknown-step', `a button leads to "${target}", which isn't a design or a state of one`);
+        }
+        const facts = (pointer: string, details: Details | undefined): [string, string][] =>
+          Object.entries(details ?? {}).map(([k, v]) => [k, plainText(fillText(String(v), words, (m) => inDesign(`${pointer}/details/${escapePointer(k)}`, 'pieces/missing-word', m)))]);
+        const ofState = p.states?.[state];
+        pages.push({
+          path: `${PAGES_DIR}/${[id, state, ...options].join('--')}.html`,
+          piece: id,
+          state,
+          versions: picked,
+          width: size?.[0] ?? 1,
+          height: size?.[1] ?? 1,
+          html: pageHtml(p, id, state, picked, styles, body, fillText(design.lang ?? 'en', words, (m) => inDesign('/lang', 'pieces/missing-word', m))),
+          details: Object.fromEntries([...facts(`/pieces/${id}`, p.details), ...facts(`/pieces/${id}/states/${state}`, typeof ofState === 'object' ? ofState.details : undefined)]),
+          goes,
+        });
+      }
+    }
+  }
+
+  // While a piece can't be expanded, its buttons can't be known, so what leads where isn't judged.
+  if (findings.length === 0) checkSteps(design, pages, steps, inDesign);
+  return { project: { design, pages, madeFrom, templates, content }, findings };
+}
+
+/** content.json under '', and each content.<option>.json under its option. */
+function readContents(root: string, options: Set<string>, report: (path: string, line: number, rule: RuleId, message: string) => void): Map<string, Scope> {
+  const out = new Map<string, Scope>();
+  const read: { file: string; option: string; value: Scope; lines: Map<string, number> }[] = [];
+  for (const e of listDir(root)) {
+    const option = e.name === CONTENT_JSON ? '' : OPTION_CONTENT.exec(e.name)?.[1];
+    if (e.dir || option === undefined) continue;
+    if (option !== '' && !options.has(option)) report(e.name, 1, 'content/invalid', `no version has an option called "${option}"`);
+    try {
+      const { value, lines } = parseJson(readText(join(root, e.name)));
+      if (isRecord(value)) {
+        out.set(option, value as Scope);
+        read.push({ file: e.name, option, value: value as Scope, lines });
+      } else report(e.name, 1, 'content/invalid', 'must be an object of names and values');
+    } catch (err) {
+      if (!(err instanceof JsonSyntaxError)) throw err;
+      report(e.name, err.line, 'content/invalid', `not valid JSON: ${err.message}`);
+    }
+  }
+  for (const { file, option, value, lines } of read) {
+    const words = option === '' ? value : (merge(out.get('') ?? {}, value) as Scope);
+    for (const [pointer, text] of texts(value)) fillText(text, words, (m) => report(file, lineForPointer(lines, pointer), 'pieces/missing-word', m));
+  }
+  return out;
+}
+
+function pageCount(design: PiecesJson): number {
+  return Object.values(design.pieces).reduce((sum, p) => {
+    const versions = Object.entries(design.versions ?? {}).map(([v, { options }]) => new Set(p.only?.[v] ?? Object.keys(options)).size);
+    return sum + statesOf(p).length * (p.part ? 1 : versions.reduce((n, o) => n * o, 1));
+  }, 0);
+}
+
+function sizeOf(design: PiecesJson, p: PieceJson, options: string[]): Size | null {
+  const size = p.size ?? design.size;
+  if (Array.isArray(size)) return size;
+  const option = options.find((o) => size && Object.hasOwn(size, o));
+  return (option !== undefined && size?.[option]) || null;
+}
+
+/** Content's text without its simple markup, for places that show text only. */
+function plainText(html: string): string {
+  return decodeEntities(html.replace(/<\/?[a-zA-Z][^>]*>/g, ''));
+}
+
+/** Where a text stands in the first of these files that has it, as a word of its own. */
+export function findIn(root: string, paths: string[], text: string): { path: string; line: number } {
+  const word = new RegExp(`(?<![\\w-])${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`);
+  for (const path of paths) {
+    const src = isFile(join(root, path)) ? readText(join(root, path)) : '';
+    const m = word.exec(src);
+    if (m) return { path, line: lineIndex(src)(m.index) };
+  }
+  return { path: paths[0] ?? 'design.json', line: 1 };
+}
+
+/** What the schema can't say: ids, options and sizes that have to agree with each other. */
+function checkNames(design: PiecesJson, inDesign: (pointer: string, rule: RuleId, message: string) => void): void {
+  const id = (pointer: string, name: string, what: string): void => {
+    if (!KEBAB.test(name)) inDesign(pointer, 'design-json/invalid', `${what} "${name}" must be lowercase kebab-case`);
+  };
+  const versionOf = new Map<string, string>();
+  for (const [v, { options }] of Object.entries(design.versions ?? {})) {
+    id(`/versions/${v}`, v, 'version');
+    if (['state', 'has', 'piece'].includes(v)) inDesign(`/versions/${v}`, 'design-json/invalid', `a version can't be called "${v}"`);
+    if (Object.keys(options).length === 0) inDesign(`/versions/${v}/options`, 'design-json/invalid', `version "${v}" has no options`);
+    for (const o of Object.keys(options)) {
+      id(`/versions/${v}/options/${o}`, o, 'option');
+      const other = versionOf.get(o);
+      if (other !== undefined) inDesign(`/versions/${v}/options/${o}`, 'design-json/invalid', `option "${o}" is already used by version "${other}"`);
+      versionOf.set(o, v);
+    }
+  }
+  const size = (pointer: string, value: Sizes | undefined): void => {
+    for (const [o, s] of Array.isArray(value) ? [['', value] as const] : Object.entries(value ?? {})) {
+      const at = o ? `${pointer}/${o}` : pointer;
+      if (o && !versionOf.has(o)) inDesign(at, 'pieces/unknown-version', `"size" names "${o}", which isn't an option of a version`);
+      if (!Array.isArray(s) || s.length !== 2 || !s.every((n) => Number.isInteger(n) && n > 0)) inDesign(at, 'design-json/invalid', 'a size is [width, height] in whole pixels');
+    }
+  };
+  for (const g of Object.keys(design.groups)) id(`/groups/${g}`, g, 'group');
+  size('/size', design.size);
+  for (const [p, piece] of Object.entries(design.pieces)) {
+    id(`/pieces/${p}`, p, 'piece');
+    size(`/pieces/${p}/size`, piece.size);
+    if (!Object.hasOwn(design.groups, piece.group)) inDesign(`/pieces/${p}/group`, 'design-json/invalid', `group "${piece.group}" is not in groups`);
+    for (const s of Object.keys(piece.states ?? {})) id(`/pieces/${p}/states/${s}`, s, 'state');
+    for (const [v, l] of Object.entries(piece.only ?? {})) {
+      const options = design.versions && Object.hasOwn(design.versions, v) ? design.versions[v]?.options : undefined;
+      if (!options) inDesign(`/pieces/${p}/only/${v}`, 'pieces/unknown-version', `"only" names "${v}", which isn't a version of this project`);
+      else for (const o of l) if (!Object.hasOwn(options, o)) inDesign(`/pieces/${p}/only/${v}`, 'pieces/unknown-version', `${v} has no option called "${o}"`);
+    }
+  }
+}
+
+/** Connections, maps and walks: every step exists, and every walk follows something that leads there. */
+function checkSteps(design: PiecesJson, pages: Page[], steps: Set<string>, inDesign: (pointer: string, rule: RuleId, message: string) => void): void {
+  const known = (pointer: string, written: string, what: string): boolean => {
+    if (steps.has(asStep(written))) return true;
+    inDesign(pointer, 'connections/unknown-step', `${what} names "${written}", which isn't a design or a state of one`);
+    return false;
+  };
+  const leads = new Set(pages.flatMap((p) => p.goes.flat().map((to) => `${stepName(p.piece, p.state)} ${to}`)));
+  (design.connections ?? []).forEach((c, i) => {
+    known(`/connections/${i}/from`, c.from, 'a connection');
+    known(`/connections/${i}/to`, c.to, 'a connection');
+    leads.add(`${asStep(c.from)} ${asStep(c.to)}`);
+  });
+  for (const [id, m] of Object.entries(design.maps ?? {})) {
+    const at = new Set(Object.keys(m.at).map(asStep));
+    for (const step of Object.keys(m.at)) known(`/maps/${id}/at/${escapePointer(step)}`, step, `the map "${m.name}"`);
+    (m.plays ?? []).forEach((play, i) =>
+      play.steps.forEach((step, j) => {
+        const pointer = `/maps/${id}/plays/${i}/steps/${j}`;
+        if (!known(pointer, step, `"${play.name}"`)) return;
+        if (!at.has(asStep(step))) inDesign(pointer, 'connections/unknown-step', `"${play.name}" goes through "${step}", which has no place in the map's "at"`);
+        const from = play.steps[j - 1];
+        if (from !== undefined && steps.has(asStep(from)) && !leads.has(`${asStep(from)} ${asStep(step)}`)) {
+          inDesign(pointer, 'connections/nothing-leads', `"${play.name}" goes from "${from}" to "${step}", but no button or connection leads there; add data-goes="${step}" to the button that does`);
+        }
+      }),
+    );
+  }
+}
+
+function pageHtml(p: PieceJson, id: string, state: string, picked: Record<string, string>, styles: string[], body: string, lang: string): string {
+  const data = [['piece', id], ['state', state], ...Object.entries(picked)].map(([k, v]) => ` data-${k}="${v}"`).join('');
+  // Pages stand one folder down, as the pieces do, so a piece's own relative addresses keep working.
+  const links = styles.map((s) => `<link rel="stylesheet" href="../${escapeHtml(s)}">\n`).join('');
+  return `<!doctype html>
+<html lang="${escapeHtml(lang)}"${data}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(state === NORMAL ? p.name : `${p.name} · ${stateName(p, state)}`)}</title>
+${links}</head>
+<body${p.class ? ` class="${escapeHtml(p.class)}"` : ''}>
+${body}
+</body>
+</html>
+`;
+}

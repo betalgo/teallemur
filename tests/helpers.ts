@@ -8,6 +8,7 @@ import { COMMAND } from '../src/product.ts';
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const FIXTURES = join(ROOT, 'tests', 'fixtures');
 export const PASS = join(FIXTURES, 'pass');
+export const PIECES = join(FIXTURES, 'pieces');
 export const FAIL = join(FIXTURES, 'fail');
 export const CLI = join(ROOT, 'dist', 'cli.js');
 
@@ -24,10 +25,10 @@ export function cleanup(): void {
   for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true });
 }
 
-/** Copies the passing fixture into a temporary directory and returns the copy. */
-export function copyPass(): string {
+/** Copies a passing fixture into a temporary directory and returns the copy. */
+export function copyPass(from = PASS): string {
   const dir = join(tempDir(), 'repo');
-  cpSync(PASS, dir, { recursive: true });
+  cpSync(from, dir, { recursive: true });
   return dir;
 }
 
@@ -36,19 +37,21 @@ export interface FailFixture {
   rule: string;
   line?: number;
   base: boolean;
+  /** The passing fixture it starts from. */
+  from: string;
   remove: string[];
 }
 
 export function readFailFixture(name: string): FailFixture {
   const spec = JSON.parse(readFileSync(join(FAIL, name, 'fixture.json'), 'utf8')) as Partial<FailFixture>;
-  const fixture: FailFixture = { name, rule: spec.rule ?? '', base: spec.base === true, remove: spec.remove ?? [] };
+  const fixture: FailFixture = { name, rule: spec.rule ?? '', base: spec.base === true, from: join(FIXTURES, spec.from ?? 'pass'), remove: spec.remove ?? [] };
   if (typeof spec.line === 'number') fixture.line = spec.line;
   return fixture;
 }
 
-/** The passing fixture with a failing fixture's removals and overlay applied. */
+/** Its passing fixture with a failing fixture's removals and overlay applied. */
 export function materialise(f: FailFixture): string {
-  const dir = copyPass();
+  const dir = copyPass(f.from);
   for (const p of f.remove) rmSync(join(dir, p), { force: true });
   const overlay = join(FAIL, f.name, 'overlay');
   if (existsSync(overlay)) cpSync(overlay, dir, { recursive: true });

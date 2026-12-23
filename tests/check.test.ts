@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { checkRepo } from '../src/check/index.ts';
 import { RULES } from '../src/check/rules.ts';
-import { FAIL, PASS, cleanup, copyPass, materialise, readFailFixture } from './helpers.ts';
+import { FAIL, PASS, PIECES, cleanup, copyPass, materialise, readFailFixture } from './helpers.ts';
 
 after(cleanup);
 
@@ -18,6 +18,11 @@ function copyInto(from: string, to: string): void {
 describe('check', () => {
   test('the passing fixture has no findings', () => {
     assert.deepEqual(checkRepo(PASS).findings, []);
+  });
+
+  test('the fixture written as pieces has no findings and no warnings', () => {
+    const { findings, warnings } = checkRepo(PIECES);
+    assert.deepEqual([findings, warnings], [[], []]);
   });
 
   test('the passing fixture also passes against itself as the base', () => {

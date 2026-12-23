@@ -11,6 +11,7 @@ import { GENERATOR, MANIFEST_FILE } from '../manifest.ts';
 import type { DesignJson, Finding, Manifest, OverviewCard, Review, ViewerData } from '../model.ts';
 import { OVERVIEW_DIR, appliedStack, fontAliases, fontFacesCss, overviewPage, type OverviewPage } from '../overview/page.ts';
 import { buildOverview } from '../overview/tokens.ts';
+import { writeProject } from '../pieces/build.ts';
 import { PRODUCT_NAME } from '../product.ts';
 import { coverFrame, ownSizes } from '../sizes.ts';
 import { FILES_DIR, filesPage } from './files-page.ts';
@@ -85,6 +86,14 @@ export function buildProduct(options: BuildOptions): BuildResult {
     writeFileSync(join(dir, 'index.html'), errorPage(name ?? slug, slug, check.findings, commit, framed));
     writeJson(join(dir, MANIFEST_FILE), manifest);
     return { findings: check.findings, productDir: dir, manifest };
+  }
+
+  if (check.project) {
+    const dir = productDir(options.out, check.project.design.slug, [repo, base]);
+    const manifest = writeProject(repo, dir, files, check.project, commit);
+    copyViewer(options.viewerAssets, join(dir, VIEWER_DIR));
+    writeJson(join(dir, MANIFEST_FILE), manifest);
+    return { findings: [], productDir: dir, manifest };
   }
 
   const design = check.loaded.design as DesignJson;

@@ -1,0 +1,3 @@
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font); }
+.error { color: var(--berry); }
+[data-device="phone"] h1 { font-size: 24px; }

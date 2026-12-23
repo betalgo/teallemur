@@ -101,7 +101,8 @@ function run(argv: string[]): number {
     const repo = requireDir(positionals[0] ?? '', 'repo');
     const base = flags.get('base');
     if (base !== undefined) requireDir(base, '--base');
-    const { findings } = checkRepo(repo, base === undefined ? {} : { base });
+    const { findings, warnings } = checkRepo(repo, base === undefined ? {} : { base });
+    for (const w of warnings) say(`warning: ${formatFinding(w)}`);
     for (const f of findings) process.stdout.write(`${formatFinding(f)}\n`);
     say(findings.length === 0 ? 'check passed' : `${findings.length} error${findings.length === 1 ? '' : 's'}`);
     return findings.length === 0 ? 0 : 1;

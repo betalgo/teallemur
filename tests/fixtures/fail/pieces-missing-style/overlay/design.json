@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 2,
+  "name": "Corner Café",
+  "slug": "corner-cafe",
+  "about": "The café’s ordering app",
+  "lang": "{{lang}}",
+  "word": [
+    "page",
+    "pages"
+  ],
+  "versions": {
+    "device": {
+      "label": "Device",
+      "options": {
+        "desktop": "Desktop",
+        "phone": "Phone"
+      }
+    },
+    "language": {
+      "label": "Language",
+      "options": {
+        "en": "English",
+        "es": "Español"
+      }
+    }
+  },
+  "size": {
+    "desktop": [
+      1440,
+      900
+    ],
+    "phone": [
+      390,
+      844
+    ]
+  },
+  "groups": {
+    "pages": "Pages",
+    "posters": "Posters",
+    "parts": "Parts"
+  },
+  "pieces": {
+    "sign-in": {
+      "name": "Sign in",
+      "group": "pages",
+      "states": {
+        "normal": "Normal",
+        "wrong": {
+          "name": "Wrong password",
+          "details": {
+            "Note": "The email stays, the password is emptied"
+          }
+        }
+      },
+      "details": {
+        "Purpose": "Lets a customer into {{brand}}"
+      }
+    },
+    "home": {
+      "name": "Home",
+      "group": "pages",
+      "class": "app",
+      "states": {
+        "normal": "Normal",
+        "empty": "Nothing ordered yet"
+      }
+    },
+    "poster": {
+      "name": "Window poster",
+      "group": "posters",
+      "size": [
+        600,
+        800
+      ],
+      "only": {
+        "device": [
+          "desktop"
+        ]
+      }
+    },
+    "logo": {
+      "name": "Logo",
+      "group": "parts",
+      "part": true,
+      "size": [
+        200,
+        80
+      ]
+    },
+    "card": {
+      "name": "Card",
+      "group": "parts",
+      "part": true,
+      "size": [
+        320,
+        200
+      ],
+      "sample": {
+        "title": "A title",
+        "orders": [
+          {
+            "name": "Flat white",
+            "price": "3.20"
+          }
+        ]
+      }
+    }
+  },
+  "connections": [
+    {
+      "from": "poster",
+      "to": "sign-in",
+      "note": "the code on the poster"
+    }
+  ],
+  "maps": {
+    "start": {
+      "name": "Getting in",
+      "at": {
+        "poster": [
+          0,
+          0
+        ],
+        "sign-in": [
+          1,
+          0
+        ],
+        "sign-in:wrong": [
+          1,
+          1
+        ],
+        "home": [
+          2,
+          0
+        ]
+      },
+      "plays": [
+        {
+          "name": "someone gets the password wrong",
+          "steps": [
+            "poster",
+            "sign-in",
+            "sign-in:wrong",
+            "home"
+          ]
+        }
+      ]
+    }
+  },
+  "styles": [
+    "design-system/tokens.css",
+    "styles.css"
+  ]
+}
