@@ -280,6 +280,7 @@ describe('the project viewer', () => {
     open(update());
     assert.equal(app.querySelector('.dv-update h1')?.textContent, 'A warmer red');
     assert.equal(app.querySelector('.dv-update__meta')?.textContent, '3 changes on 2 pages');
+    assert.equal(app.querySelector('.dv-update__foot a')?.textContent, 'Open the project with this update');
     assert.deepEqual(texts('.pick__name'), ['“Home” has a new state: “After closing”', 'The colour “berry” is now #d4402b, was #a3243b', '“Your orders” is now “What you ordered”']);
     assert.deepEqual(texts('.pick__meta'), ['New state · 1 page', 'Colour · 1 page', 'Words · 1 page']);
     assert.deepEqual(texts('.dv-place .compare-side__label'), ['New']);

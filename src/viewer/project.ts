@@ -639,7 +639,7 @@ class ProjectViewer {
       h('p', { class: 'dv-update__meta', text: update.note ?? (update.changes.length === 0 ? 'Nothing you can see changes.' : this.updateSize()) }),
       list.length > 0 ? h('ul', { class: 'pick-list pick-list--roomy' }, ...list) : null,
       unseen,
-      h('div', { class: 'dv-update__foot' }, h('a', { class: 'button', text: `Use ${product.name} with this update`, attrs: { href: '#/' } })),
+      h('div', { class: 'dv-update__foot' }, h('a', { class: 'button', text: 'Open the project with this update', attrs: { href: '#/' } })),
     );
     const show = h('section', { class: 'dv-update__show', attrs: { 'aria-label': 'Before and after' } });
     if (change) this.changeShown(change, show, loader);
