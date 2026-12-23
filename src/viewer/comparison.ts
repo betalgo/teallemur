@@ -62,33 +62,8 @@ export function comparison(ctx: Context, before: Cell, after: Cell, loader: Fram
       whole?.fit((tall) => { host.style.height = px(tall); });
       return host;
     });
-    const top = layers[1] as HTMLElement;
-    const line = h('span', { class: 'overlay__line', attrs: { 'aria-hidden': 'true' } });
-    const knob = h('span', { class: 'overlay__knob', attrs: { 'aria-hidden': 'true' } }, icon('previous'), icon('next'));
-    const range = h('input', {
-      class: 'dv-compare-range',
-      attrs: { type: 'range', min: 0, max: 100, step: 1, value: state.split, 'aria-label': `Line between before and after at ${after.viewport}` },
-    });
-    const stage = h(
-      'div',
-      { class: 'frame__shot dv-shot dv-overlay', style: { 'aspect-ratio': `${vp.width} / ${vp.height}`, 'max-width': px(vp.width) } },
-      ...layers,
-      line,
-      range,
-      knob,
-      h('span', { class: 'overlay__tag overlay__tag--before', text: 'Before' }),
-      h('span', { class: 'overlay__tag overlay__tag--after', text: 'After' }),
-    );
-    loader.scale(stage, vp.width);
+    const stage = overlayStage(layers, vp, loader, state, `Line between before and after at ${after.viewport}`);
     whole?.fit((tall) => { stage.style.setProperty('aspect-ratio', `${vp.width} / ${tall}`); });
-    const update = (): void => {
-      state.split = Math.max(0, Math.min(100, Number(range.value)));
-      top.style.clipPath = `inset(0 ${100 - state.split}% 0 0)`;
-      stage.style.setProperty('--reveal', `${state.split}%`);
-      range.setAttribute('aria-valuetext', `${state.split}% before`);
-    };
-    range.addEventListener('input', update);
-    update();
     const notes = h(
       'div',
       { class: 'overlay__notes' },
@@ -110,4 +85,35 @@ export function comparison(ctx: Context, before: Cell, after: Cell, loader: Fram
   overlay.addEventListener('click', () => { state.overlay = true; render(); });
   render();
   return el;
+}
+
+/** Two pages drawn on top of each other with a line to drag: the second covers the first up to the line. */
+export function overlayStage(layers: HTMLElement[], vp: { width: number; height: number }, loader: FrameLoader, state: ComparisonState, label: string): HTMLElement {
+  const top = layers[1] as HTMLElement;
+  const line = h('span', { class: 'overlay__line', attrs: { 'aria-hidden': 'true' } });
+  const knob = h('span', { class: 'overlay__knob', attrs: { 'aria-hidden': 'true' } }, icon('previous'), icon('next'));
+  const range = h('input', {
+    class: 'dv-compare-range',
+    attrs: { type: 'range', min: 0, max: 100, step: 1, value: state.split, 'aria-label': label },
+  });
+  const stage = h(
+    'div',
+    { class: 'frame__shot dv-shot dv-overlay', style: { 'aspect-ratio': `${vp.width} / ${vp.height}`, 'max-width': px(vp.width) } },
+    ...layers,
+    line,
+    range,
+    knob,
+    h('span', { class: 'overlay__tag overlay__tag--before', text: 'Before' }),
+    h('span', { class: 'overlay__tag overlay__tag--after', text: 'After' }),
+  );
+  loader.scale(stage, vp.width);
+  const update = (): void => {
+    state.split = Math.max(0, Math.min(100, Number(range.value)));
+    top.style.clipPath = `inset(0 ${100 - state.split}% 0 0)`;
+    stage.style.setProperty('--reveal', `${state.split}%`);
+    range.setAttribute('aria-valuetext', `${state.split}% before`);
+  };
+  range.addEventListener('input', update);
+  update();
+  return stage;
 }

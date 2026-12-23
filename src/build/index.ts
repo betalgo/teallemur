@@ -90,7 +90,11 @@ export function buildProduct(options: BuildOptions): BuildResult {
 
   if (check.project) {
     const dir = productDir(options.out, check.project.design.slug, [repo, base]);
-    const manifest = writeProject(repo, dir, files, check.project, commit, { framed, reviews: options.reviews ?? [] });
+    const manifest = writeProject(repo, dir, files, check.project, commit, {
+      framed,
+      reviews: options.reviews ?? [],
+      ...(base === undefined ? {} : { update: { root: base, before: checkRepo(base), commit: commitOf(base, options.baseCommit), label: options.label ?? null } }),
+    });
     copyViewer(options.viewerAssets, join(dir, VIEWER_DIR));
     writeJson(join(dir, MANIFEST_FILE), manifest);
     return { findings: [], productDir: dir, manifest };

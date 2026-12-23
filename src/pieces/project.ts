@@ -69,6 +69,11 @@ export interface Page {
   width: number;
   height: number;
   html: string;
+  /** What stands in its <body>. */
+  body: string;
+  /** The content it shows, as {{names}}, and the pieces it is made from: what a change can reach it through. */
+  reads: Set<string>;
+  uses: Set<string>;
   details: Record<string, string>;
   /** Each button that leads somewhere, in page order. */
   leads: Lead[];
@@ -81,6 +86,8 @@ export interface Project {
   madeFrom: Record<string, string[]>;
   templates: Map<string, Template>;
   content: Scope;
+  /** The content by version option; '' is content.json. */
+  contents: Map<string, Scope>;
 }
 
 export interface LoadedProject {
@@ -213,16 +220,23 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
     // A part is judged in the designs it is in, so on its own it is shown in one version only.
     for (const picked of p.part ? shown.slice(0, 1) : shown) {
       const options = Object.values(picked);
-      const words = options.reduce<Scope>((c, o) => merge(c, contents.get(o) ?? {}) as Scope, content);
+      const words = wordsFor({ content, contents }, options);
       const size = sizeOf(design, p, options);
       if (!size) inDesign(`/pieces/${id}`, 'pieces/missing-size', `"${id}" has no size${options.length > 0 ? ` for ${options.join(', ')}` : ''}; add "size" to it or to the project`);
       for (const state of statesOf(p)) {
+        const reads = new Set<string>();
+        const uses = new Set<string>([id]);
+        const read = (path: string): void => void reads.add(path);
         const body = expandPiece(id, p.sample ?? {}, {
           versions: picked,
           state,
           content: words,
           template: (name) => templates.get(name) ?? null,
-          used: (name) => void (own.includes(name) || own.push(name)),
+          used: (name) => {
+            uses.add(name);
+            if (!own.includes(name)) own.push(name);
+          },
+          read,
           problem: (piece, offset, rule, message) => report(pieceFile(piece), lines.get(piece)?.(offset) ?? 1, rule, message),
           budget: PAGE_BUDGET,
         });
@@ -242,7 +256,10 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
           versions: picked,
           width: size?.[0] ?? 1,
           height: size?.[1] ?? 1,
-          html: pageHtml(p, id, state, picked, styles, body, fillText(design.lang ?? 'en', words, (m) => inDesign('/lang', 'pieces/missing-word', m))),
+          html: pageHtml(p, id, state, picked, styles, body, fillText(design.lang ?? 'en', words, (m) => inDesign('/lang', 'pieces/missing-word', m), read)),
+          body,
+          reads,
+          uses,
           details: Object.fromEntries([...facts(`/pieces/${id}`, p.details), ...facts(`/pieces/${id}/states/${state}`, typeof ofState === 'object' ? ofState.details : undefined)]),
           leads,
         });
@@ -252,7 +269,25 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
 
   // While a piece can't be expanded, its buttons can't be known, so what leads where isn't judged.
   if (findings.length === 0) checkSteps(design, pages, steps, inDesign);
-  return { project: { design, pages, madeFrom, templates, content }, findings };
+  return { project: { design, pages, madeFrom, templates, content, contents }, findings };
+}
+
+/** A page's body again, with some pieces written another way. */
+export function bodyWith(project: Project, page: Page, template: (piece: string) => Template | null, sample: Scope): string {
+  return expandPiece(page.piece, sample, {
+    versions: page.versions,
+    state: page.state,
+    content: wordsFor(project, Object.values(page.versions)),
+    template,
+    used: () => undefined,
+    problem: () => undefined,
+    budget: PAGE_BUDGET,
+  });
+}
+
+/** The content with what differs for these options in place. */
+export function wordsFor(project: Pick<Project, 'content' | 'contents'>, options: string[]): Scope {
+  return options.reduce<Scope>((c, o) => merge(c, project.contents.get(o) ?? {}) as Scope, project.content);
 }
 
 /** content.json under '', and each content.<option>.json under its option. */
@@ -296,7 +331,7 @@ function sizeOf(design: PiecesJson, p: PieceJson, options: string[]): Size | nul
 }
 
 /** Content's text without its simple markup, for places that show text only. */
-function plainText(html: string): string {
+export function plainText(html: string): string {
   return decodeEntities(html.replace(/<\/?[a-zA-Z][^>]*>/g, ''));
 }
 
@@ -343,7 +378,7 @@ function checkNames(design: PiecesJson, inDesign: (pointer: string, rule: RuleId
   const versionOf = new Map<string, string>();
   for (const [v, { options }] of Object.entries(design.versions ?? {})) {
     id(`/versions/${v}`, v, 'version');
-    if (['state', 'has', 'piece', 'play'].includes(v)) inDesign(`/versions/${v}`, 'design-json/invalid', `a version can't be called "${v}"`);
+    if (['state', 'has', 'piece', 'play', 'now'].includes(v)) inDesign(`/versions/${v}`, 'design-json/invalid', `a version can't be called "${v}"`);
     if (Object.keys(options).length === 0) inDesign(`/versions/${v}/options`, 'design-json/invalid', `version "${v}" has no options`);
     for (const o of Object.keys(options)) {
       id(`/versions/${v}/options/${o}`, o, 'option');

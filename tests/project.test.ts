@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { parseHTML } from 'linkedom';
@@ -7,17 +7,18 @@ import { buildProduct } from '../src/build/index.ts';
 import type { ProjectData } from '../src/model.ts';
 import { doorSizes, mapLinks, pageFor, placeHash, readPlace, search, stepName, versionsOf } from '../src/viewer/places.ts';
 import { mountProject } from '../src/viewer/project.ts';
-import { PIECES, ROOT, cleanup, tempDir } from './helpers.ts';
+import { PIECES, ROOT, cleanup, copyPass, tempDir } from './helpers.ts';
 
 after(cleanup);
 
 /** The viewer's data as the build writes it into the page. */
-function built(options: { framed?: boolean; reviews?: boolean } = {}): ProjectData {
+function built(options: { framed?: boolean; reviews?: boolean; repo?: string; base?: string } = {}): ProjectData {
   const out = tempDir();
   const review = { product: 'corner-cafe', title: 'A warmer red', number: 7, url: 'https://example.com/pull/7', previewUrl: 'https://example.com/preview', updatedAt: '2026-12-23T10:00:00Z' };
   const result = buildProduct({
-    repo: PIECES,
+    repo: options.repo ?? PIECES,
     out,
+    ...(options.base ? { base: options.base, label: 'PR 12: A warmer red' } : {}),
     viewerAssets: join(ROOT, 'dist', 'viewer'),
     ...(options.framed ? { framed: true } : {}),
     ...(options.reviews ? { reviews: [review, { ...review, product: 'another', title: 'Not ours' }] } : {}),
@@ -236,6 +237,54 @@ describe('the project viewer', () => {
     assert.equal(win.location.hash, '#/sign-in:wrong?device=phone&language=en&play=start.0.2');
     goTo('#/home');
     assert.equal(app.querySelector('.play-bar'), null);
+  });
+
+  /** The café with a warmer red, "Your orders" renamed and the poster new, against the café before that. */
+  function update(): ProjectData {
+    const [base, repo] = [copyPass(PIECES), copyPass(PIECES)];
+    const write = (root: string, file: string, change: (text: string) => string): void => writeFileSync(join(root, file), change(readFileSync(join(root, file), 'utf8')));
+    write(repo, 'design-system/tokens.css', (s) => s.replace('#a3243b', '#d4402b'));
+    write(repo, 'content.json', (s) => s.replace('Your orders', 'What you ordered'));
+    write(repo, 'design.json', (s) => s.replace('"empty": "Nothing ordered yet"', '"empty": "Nothing ordered yet", "late": "After closing"'));
+    return built({ base, repo });
+  }
+
+  test('a preview opens on the list of changes, the first one shown before and after', () => {
+    open(update());
+    assert.equal(app.querySelector('.dv-update h1')?.textContent, 'A warmer red');
+    assert.equal(app.querySelector('.dv-update__meta')?.textContent, '3 changes on 2 pages');
+    assert.deepEqual(texts('.pick__name'), ['“Home” has a new state: “After closing”', 'The colour “berry” is now #d4402b, was #a3243b', '“Your orders” is now “What you ordered”']);
+    assert.deepEqual(texts('.pick__meta'), ['New state · 1 page', 'Colour · 1 page', 'Words · 1 page']);
+    assert.deepEqual(texts('.dv-place .compare-side__label'), ['New']);
+  });
+
+  test('choosing a change shows the places it appears, before and after', () => {
+    open(update(), '#/update/3');
+    assert.deepEqual(texts('.dv-place h3'), ['Home', 'Home: Nothing ordered yet', 'Home: After closing'].slice(0, 2));
+    assert.deepEqual(texts('.dv-place:first-of-type .compare-side__label'), ['Before', 'After']);
+    click('.pick', 'The colour “berry” is now #d4402b, was #a3243bColour · 1 page');
+    assert.equal(win.location.hash, '#/update/2?device=desktop&language=en');
+    assert.deepEqual(texts('.dv-place h3'), ['Sign in: Wrong password']);
+    assert.equal(app.querySelectorAll('.dv-chip').length, 2);
+    click('.dv-update__on .switcher button', 'Overlay');
+    assert.ok(app.querySelector('.dv-overlay input[type="range"]'));
+  });
+
+  test('the whole project can be used as it is now, or with the update', () => {
+    open(update(), '#/home');
+    assert.equal(app.querySelector('.dv-use__frame')?.getAttribute('src'), 'pages/home--normal--desktop--en.html');
+    assert.deepEqual([...app.querySelectorAll('.dv-here a')].map((a) => a.textContent), ['“Home” has a new state: “After closing”', '“Your orders” is now “What you ordered”']);
+    click('.size-menu__option', 'Now');
+    assert.equal(win.location.hash, '#/home?device=desktop&language=en&now=1');
+    assert.deepEqual([...app.querySelectorAll('.dv-use__frame')].pop()?.getAttribute('src'), '_base/pages/home--normal--desktop--en.html');
+    assert.deepEqual(texts('.pick'), ['Normal', 'Nothing ordered yet']);
+    assert.ok([...app.querySelectorAll('.dv-crumb a, .leads a, .parts a')].every((a) => /now=1/.test(a.getAttribute('href') ?? '')));
+  });
+
+  test('a design that is new cannot be shown as it is now', () => {
+    open(update(), '#/home:late');
+    const now = [...app.querySelectorAll('.size-menu__option')].find((o) => o.textContent.trim() === 'Now');
+    assert.ok(now?.hasAttribute('disabled'));
   });
 
   test('framed, the bar leaves out the mark and name', () => {

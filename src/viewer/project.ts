@@ -3,15 +3,17 @@
 // can be used. A click on a button in a design goes where the design says it
 // leads. A story can be played: the pages follow each other by themselves.
 
-import type { Lead, ProjectData, ProjectMap, ProjectPage, ProjectPiece } from '../model.ts';
+import type { Lead, ProjectChange, ProjectData, ProjectMap, ProjectPage, ProjectPiece } from '../model.ts';
 import { debounce, h, icon, lockup, media, px, usingKeyboard } from './dom.ts';
 import { count, day, prNumber } from './format.ts';
+import { overlayStage, type ComparisonState } from './comparison.ts';
 import { fitScale, minColumn } from './layout.ts';
 import { FrameLoader } from './loader.ts';
-import { doorSizes, offered, pageFor, placeHash, readPlace, readStep, search, stepName, stepOf, walkSteps, type DoorSize, type Place, type Versions, type Walk } from './places.ts';
+import { asItIs, doorSizes, offered, pageFor, placeHash, readPlace, readStep, search, stepName, stepOf, walkSteps, type DoorSize, type Place, type Versions, type Walk } from './places.ts';
 import { MAX_SIZE_BUTTONS, optionMenu } from './sizemenu.ts';
 import { button, goesTo, storyMap, type StoryMap } from './story-map.ts';
 import { searchField } from './topbar.ts';
+import { PageHeights } from './wholepage.ts';
 
 const PHONE = '(max-width: 767px)';
 const CALM = '(prefers-reduced-motion: reduce)';
@@ -34,11 +36,15 @@ class ProjectViewer {
   private readonly scrolled = new Map<string, number>();
   private hash = '';
   private query = '';
-  private readonly data: ProjectData;
+  /** What is shown: the project, or in a preview the project as it is without the update. */
+  private data: ProjectData;
+  private readonly whole: ProjectData;
   private readonly app: HTMLElement;
+  private readonly comparing: ComparisonState = { overlay: false, split: 50 };
 
   constructor(data: ProjectData, app: HTMLElement) {
     this.data = data;
+    this.whole = data;
     this.app = app;
   }
 
@@ -81,8 +87,12 @@ class ProjectViewer {
     return this.data.pieces.find((p) => p.id === id);
   }
 
+  private get now(): boolean {
+    return this.data !== this.whole;
+  }
+
   private link(place: Place): string {
-    return placeHash(place, this.versions);
+    return placeHash(place, this.versions, this.now);
   }
 
   private designLink(piece: string, state = 'normal'): string {
@@ -97,13 +107,15 @@ class ProjectViewer {
   }
 
   private render(): void {
-    const hash = window.location.hash || '#/';
+    const hash = window.location.hash;
+    const before = this.whole.update?.before;
+    this.data = before && asItIs(hash) ? before : this.whole;
     const main = this.app.querySelector('main');
-    if (main && this.hash) this.scrolled.set(this.hash, main.scrollTop);
+    if (main) this.scrolled.set(this.hash, main.scrollTop);
     const read = readPlace(this.data, hash);
     // The project's page has no versions in its address; the ones picked last stay.
     if (read.place.view !== 'project' || Object.keys(this.versions).length === 0) this.versions = read.versions;
-    const sameView = this.hash !== '' && this.place.view === read.place.view;
+    const sameView = main !== null && this.place.view === read.place.view;
     this.place = read.place;
     this.hash = hash;
 
@@ -118,7 +130,8 @@ class ProjectViewer {
       this.window = null;
       const { place } = this;
       const map = place.view === 'map' ? this.data.maps.find((m) => m.id === place.map) : undefined;
-      if (map) this.story(map);
+      if (place.view === 'update') this.update(place.change);
+      else if (map) this.story(map);
       else if (place.view === 'group') this.group(place.group);
       else if (place.view === 'maps') this.stories();
       else this.project();
@@ -146,14 +159,32 @@ class ProjectViewer {
   // ------------------------------------------------------------- the bars
 
   private bar(start: HTMLElement, main: HTMLElement | null, ...end: (HTMLElement | null)[]): HTMLElement {
-    const framed = this.data.framed === true;
+    const framed = this.whole.framed === true;
+    const sides = this.sideMenu();
     return h(
       'header',
       { class: `top-bar${main ? ' top-bar--centered top-bar--board' : ''}${framed ? ' top-bar--in-app' : ''}` },
       h('div', { class: 'top-bar__start' }, framed ? null : h('a', { class: 'dv-home', attrs: { href: '#/', 'aria-label': this.data.product.name } }, lockup(true)), start),
       main ? h('div', { class: 'top-bar__center' }, main) : h('span', { class: 'top-bar__spacer' }),
-      h('div', { class: 'top-bar__end' }, ...end),
+      h('div', { class: 'top-bar__end' }, ...end, sides),
     );
+  }
+
+  /** In a preview: the whole project as it is now, or with the update. */
+  private sideMenu(): HTMLElement | null {
+    const { update } = this.whole;
+    if (!update?.before || this.place.view === 'update') return null;
+    const { place } = this;
+    // A design that comes or goes with the update is there on one side only.
+    const there = (side: ProjectData): boolean =>
+      place.view === 'design' ? readStep(side, stepOf(place)) !== null : place.view === 'group' ? side.pieces.some((p) => p.group === place.group) : place.view === 'map' ? side.maps.some((m) => m.id === place.map) : true;
+    const sides = [{ id: 'now', name: 'Now' }, { id: 'update', name: 'With the update' }];
+    const menu = optionMenu('Version', sides, this.now ? 'now' : 'update', (id) => {
+      window.history.replaceState(null, '', placeHash(place.view === 'design' ? { view: 'design', piece: place.piece, state: place.state } : place, this.versions, id === 'now'));
+      this.render();
+    }, { disabled: (id) => !there(id === 'now' ? (update.before as ProjectData) : this.whole) }).el;
+    menu.querySelector('.size-menu__button')?.setAttribute('data-key', 'side');
+    return menu;
   }
 
   private crumbs(steps: { text: string; href: string }[], here: string): HTMLElement {
@@ -244,8 +275,20 @@ class ProjectViewer {
     fill();
   }
 
-  /** The open pull requests, first on the page. */
+  /** In a preview, the way back to what the update changes; otherwise the open pull requests. First on the page. */
   private waiting(): HTMLElement | null {
+    const { update } = this.whole;
+    if (update) {
+      const row = h(
+        'li',
+        { class: 'review-row' },
+        h('span', { class: 'review-row__product', text: update.name ?? 'Update' }),
+        h('p', { class: 'review-row__title', text: update.title ?? 'What this update changes' }),
+        h('span', { class: 'review-row__updated', text: this.now ? 'Not in what you see now' : this.updateSize() }),
+        h('span', { class: 'review-row__actions' }, h('a', { class: 'button', text: 'See the changes', attrs: { href: placeHash({ view: 'update', change: 0 }, this.versions) } })),
+      );
+      return h('section', { class: 'review-panel dv-reviews', attrs: { 'data-open': 'true', 'aria-label': 'Waiting for review' } }, h('ul', { class: 'review-list' }, row));
+    }
     const reviews = this.data.reviews ?? [];
     if (reviews.length === 0) return null;
     const out = (href: string, text: string, quiet: boolean): HTMLElement =>
@@ -390,7 +433,7 @@ class ProjectViewer {
     const { stories, maps, product } = this.data;
     const doors = maps.map((m) => ({ href: this.link({ view: 'map', map: m.id }), title: m.name, meta: count(m.at.length, 'step'), picture: (room: number) => this.storyRow(m, room, loader) }));
     const wall = h('main', { class: 'dv-wall', attrs: { tabindex: -1 } }, h('section', null, h('div', { class: 'section-head' }, h('h1', { class: 'dv-title', text: stories })), this.doorGrid(doors, doors.map(() => 'half'))));
-    this.put(stories, this.bar(this.crumbs([{ text: product.name, href: '#/' }], stories), null), wall);
+    this.put(stories, this.bar(this.crumbs([{ text: product.name, href: this.link({ view: 'project' }) }], stories), null), wall);
   }
 
   private story(map: ProjectMap): void {
@@ -415,7 +458,7 @@ class ProjectViewer {
       return link;
     });
     const head = h('div', { class: 'dv-story-head' }, h('h1', { text: map.name }), plays.length > 0 ? h('div', { class: 'dv-plays' }, ...plays) : null);
-    const steps = [{ text: product.name, href: '#/' }, ...(maps.length > 1 ? [{ text: stories, href: this.link({ view: 'maps' }) }] : [])];
+    const steps = [{ text: product.name, href: this.link({ view: 'project' }) }, ...(maps.length > 1 ? [{ text: stories, href: this.link({ view: 'maps' }) }] : [])];
     this.put(map.name, this.bar(this.crumbs(steps, map.name), main, ...menus), h('main', { class: 'dv-wall', attrs: { tabindex: -1 } }, h('section', null, head, h('div', { class: 'dv-map-scroll' }, drawn.el))));
   }
 
@@ -492,7 +535,7 @@ class ProjectViewer {
     const only = new Map(this.data.versions.map((v) => [v.id, new Set(pieces.flatMap((p) => [...(offered(this.data, p.id).get(v.id) ?? [])]))]));
     const { main, menus } = pieces.every((p) => p.part) ? { main: null, menus: [] } : this.versionControls(only);
     const wall = h('main', { class: 'dv-wall', attrs: { tabindex: -1 } }, this.grid(pieces, this.newLoader(), title));
-    this.put(title, this.bar(this.crumbs([{ text: this.data.product.name, href: '#/' }], title), main, ...menus), wall);
+    this.put(title, this.bar(this.crumbs([{ text: this.data.product.name, href: this.link({ view: 'project' }) }], title), main, ...menus), wall);
   }
 
   private grid(pieces: ProjectPiece[], loader: FrameLoader, title?: string): HTMLElement {
@@ -527,6 +570,161 @@ class ProjectViewer {
     return shot;
   }
 
+  // -------------------------------------------------------------- an update
+
+  /** The designs a change shows on; the parts it shows on when it shows on no design. */
+  private changed(change: ProjectChange): ProjectPiece[] {
+    const { before } = this.whole.update ?? {};
+    const pages = new Map([...(before?.pages ?? []), ...this.whole.pages].map((p) => [p.path, p.piece]));
+    const ids = new Set(change.places.map((p) => pages.get(p.after ?? p.before ?? '')));
+    const pieces = [...this.whole.pieces, ...(before?.pieces ?? []).filter((p) => !this.whole.pieces.some((q) => q.id === p.id))].filter((p) => ids.has(p.id));
+    const designs = pieces.filter((p) => !p.part);
+    return designs.length > 0 ? designs : pieces;
+  }
+
+  private on(pieces: ProjectPiece[]): string {
+    if (pieces.length === 0) return '';
+    return pieces.every((p) => p.part) ? count(pieces.length, 'part') : count(pieces.length, ...this.whole.word);
+  }
+
+  private updateSize(): string {
+    const changes = this.whole.update?.changes ?? [];
+    const on = this.on([...new Set(changes.flatMap((c) => this.changed(c)))].filter((p, _, all) => !p.part || all.every((q) => q.part)));
+    return `${count(changes.length, 'change')}${on ? ` on ${on}` : ''}`;
+  }
+
+  private update(at: number): void {
+    const { update, product } = this.whole;
+    if (!update) return;
+    const loader = this.newLoader();
+    const change = update.changes[at];
+    const title = update.title ?? 'What changes';
+    const list = update.changes.map((c, i) => {
+      const pick = h('button', { class: 'pick', attrs: { type: 'button', 'aria-pressed': String(i === at), 'data-key': `change:${i}` } }, h('span', { class: 'pick__name', text: c.text }), h('span', { class: 'pick__meta', text: [c.kind, this.on(this.changed(c))].filter(Boolean).join(' · ') }));
+      pick.addEventListener('click', () => {
+        window.history.replaceState(null, '', placeHash({ view: 'update', change: i }, this.versions));
+        this.render();
+      });
+      return h('li', null, pick);
+    });
+    const unseen = update.unseen.length === 0 ? null : h('details', { class: 'dv-unseen' }, h('summary', { text: `${count(update.unseen.length, 'change')} that no design shows` }), h('ul', null, ...update.unseen.map((text) => h('li', { text }))));
+    const side = h(
+      'section',
+      { class: 'dv-update__list', attrs: { 'aria-label': 'Changes' } },
+      h('h1', { text: title }),
+      h('p', { class: 'dv-update__meta', text: update.note ?? (update.changes.length === 0 ? 'Nothing you can see changes.' : this.updateSize()) }),
+      list.length > 0 ? h('ul', { class: 'pick-list pick-list--roomy' }, ...list) : null,
+      unseen,
+      h('div', { class: 'dv-update__foot' }, h('a', { class: 'button', text: `Use ${product.name} with this update`, attrs: { href: '#/' } })),
+    );
+    const show = h('section', { class: 'dv-update__show', attrs: { 'aria-label': 'Before and after' } });
+    if (change) this.changeShown(change, show, loader);
+    const pages = new Set(change?.places.flatMap((p) => [p.after, p.before]) ?? []);
+    const all = [...this.whole.pages, ...(update.before?.pages ?? [])].filter((p) => pages.has(p.path));
+    const only = new Map(this.data.versions.map((v) => [v.id, new Set(all.map((p) => p.versions[v.id] ?? ''))]));
+    const { main, menus } = this.versionControls(only);
+    this.put(update.name ?? title, this.bar(this.crumbs([{ text: product.name, href: this.link({ view: 'project' }) }], update.name ?? 'Update'), main, ...menus), h('main', { class: 'dv-update', attrs: { tabindex: -1 } }, side, show));
+  }
+
+  /** One change: every place it shows, before and after, in the versions picked or the closest it shows in. */
+  private changeShown(change: ProjectChange, into: HTMLElement, loader: FrameLoader): void {
+    const { before } = this.whole.update ?? {};
+    const pages = new Map([...(before?.pages ?? []), ...this.whole.pages].map((p) => [p.path, p]));
+    const shown = this.changed(change);
+    const head = h('div', { class: 'dv-update__on' }, h('h2', { text: change.text }));
+    into.append(head);
+    if (change.colours) {
+      const chip = (colour: string | null): HTMLElement | null => (colour ? h('span', { class: 'dv-chip', style: { background: colour } }) : null);
+      head.prepend(h('span', { class: 'dv-chips', attrs: { 'aria-hidden': 'true' } }, chip(change.colours.was), chip(change.colours.now)));
+    }
+    const places = new Map<string, { after: ProjectPage | null; before: ProjectPage | null; score: number }>();
+    for (const p of change.places) {
+      const [a, b] = [p.after ? (pages.get(p.after) ?? null) : null, p.before ? (pages.get(p.before) ?? null) : null];
+      const page = a ?? b;
+      if (!page || !shown.some((s) => s.id === page.piece)) continue;
+      const score = this.data.versions.reduce((n, v) => n * 2 + (page.versions[v.id] === this.versions[v.id] ? 1 : 0), 0);
+      const known = places.get(stepOf(page));
+      if (!known || score > known.score) places.set(stepOf(page), { after: a, before: b, score });
+    }
+    if (change.was !== undefined || change.now !== undefined) {
+      const side = (word: string, text: string | null | undefined): HTMLElement => h('div', { class: 'compare-side' }, h('p', { class: 'compare-side__label', text: word }), h('p', { class: 'dv-said', text: text ?? 'Nothing' }));
+      into.append(h('section', { class: 'dv-place' }, h('div', { class: 'compare-pair' }, side('Before', change.was), side('After', change.now))));
+      return;
+    }
+    if (change.map !== undefined) into.append(h('p', { class: 'dv-update__meta' }, h('a', { class: 'button', text: 'Open the story', attrs: { href: placeHash({ view: 'map', map: change.map }, this.versions) } })));
+
+    const both = [...places.values()].some((p) => p.after && p.before);
+    const draw: (() => void)[] = [];
+    if (both) {
+      const modes = (['Side by side', 'Overlay'] as const).map((text, i) => {
+        const b = h('button', { text, attrs: { type: 'button', 'aria-pressed': String(this.comparing.overlay === (i === 1)) } });
+        b.addEventListener('click', () => {
+          this.comparing.overlay = i === 1;
+          modes.forEach((m, j) => m.setAttribute('aria-pressed', String(i === j)));
+          for (const again of draw) again();
+        });
+        return b;
+      });
+      head.append(h('div', { class: 'switcher', attrs: { role: 'group', 'aria-label': 'Compare' } }, ...modes));
+    }
+    for (const [step, place] of places) {
+      const page = (place.after ?? place.before) as ProjectPage;
+      const data = place.after ? this.whole : (before as ProjectData);
+      const href = placeHash({ view: 'design', piece: page.piece, state: page.state }, this.versions, !place.after);
+      const pair = h('div');
+      into.append(h('section', { class: 'dv-place' }, h('h3', null, h('a', { text: stepName(data, step), attrs: { href } }), this.versionNote(page)), pair));
+      const render = (): void => this.pair(pair, place, loader, change.words);
+      draw.push(render);
+      render();
+    }
+  }
+
+  /** Says which version a page is in when it isn't the one picked. */
+  private versionNote(page: ProjectPage): HTMLElement | null {
+    const text = this.piece(page.piece)?.part ? '' : this.instead(page);
+    return text ? h('span', { class: 'tag', text }) : null;
+  }
+
+  /** A page before and after, whole: next to each other or on top of each other. One alone when it is new or gone. Changed words are marked. */
+  private pair(into: HTMLElement, { before, after }: { before: ProjectPage | null; after: ProjectPage | null }, loader: FrameLoader, words: ProjectChange['words']): void {
+    for (const view of into.querySelectorAll<HTMLElement>('.dv-view')) loader.forget(view);
+    const sides = [{ page: before, word: 'Before', root: 'base' as const }, { page: after, word: 'After', root: 'head' as const }].flatMap((s) => (s.page ? [{ ...s, page: s.page }] : []));
+    const heights = new PageHeights(new Map(sides.map((s) => [s.word, s.page])));
+    const group = heights.group(sides.map((s) => ({ path: s.page.path, root: s.root, viewport: s.word })));
+    const view = (s: (typeof sides)[number], extra = ''): HTMLElement => {
+      const { width, height } = s.page;
+      const host = h('div', { class: `dv-view${extra}`, style: { width: px(width), height: px(height) } });
+      const make = (): HTMLIFrameElement => {
+        const frame = h('iframe', { class: 'dv-iframe', attrs: { src: s.page.path, title: `${s.word}: ${this.piece(s.page.piece)?.name ?? ''}`, width, height, tabindex: -1 } });
+        const text = s.root === 'base' ? words?.was : words?.now;
+        if (text) frame.addEventListener('load', () => markWords(host, frame.contentDocument, text));
+        return frame;
+      };
+      loader.observe(host, group.frames({ path: s.page.path, root: s.root, viewport: s.word }, make));
+      group.fit((tall) => { host.style.height = px(tall); });
+      return host;
+    };
+    const [first, second] = sides;
+    if (this.comparing.overlay && first && second && first.page.width === second.page.width) {
+      into.className = 'dv-over';
+      const size = second.page;
+      const stage = overlayStage([view(second, ' dv-compare-layer'), view(first, ' dv-compare-layer')], size, loader, this.comparing, 'Line between before and after');
+      group.fit((tall) => { stage.style.setProperty('aspect-ratio', `${size.width} / ${tall}`); });
+      into.replaceChildren(stage);
+      return;
+    }
+    into.className = sides.length > 1 ? 'compare-pair' : 'dv-single';
+    into.replaceChildren(
+      ...sides.map((s) => {
+        const { width, height } = s.page;
+        const shot = h('div', { class: 'frame__shot dv-shot', style: { 'aspect-ratio': `${width} / ${height}`, 'max-width': px(width) } }, view(s));
+        group.fit((tall) => { shot.style.setProperty('aspect-ratio', `${width} / ${tall}`); });
+        loader.scale(shot, width);
+        return h('div', { class: 'compare-side' }, h('p', { class: 'compare-side__label', text: sides.length > 1 ? s.word : after ? 'New' : 'Gone' }), shot);
+      }),
+    );
+  }
+
   // -------------------------------------------------------------- a design
 
   private design(at: { piece: string; state: string; walk?: Walk }): void {
@@ -538,7 +736,7 @@ class ProjectViewer {
     const { walk } = at;
     const map = this.data.maps.find((m) => m.id === walk?.map);
     const over = map ? [{ text: map.name, href: this.link({ view: 'map', map: map.id }) }] : group ? [{ text: group.title, href: this.link({ view: 'group', group: group.id }) }] : [];
-    const crumbs = this.crumbs([{ text: this.data.product.name, href: '#/' }, ...over], piece.name);
+    const crumbs = this.crumbs([{ text: this.data.product.name, href: this.link({ view: 'project' }) }, ...over], piece.name);
     const bar = this.bar(crumbs, main, ...menus);
     const info = this.info(piece, at.state, page);
 
@@ -562,6 +760,14 @@ class ProjectViewer {
     this.app.querySelector('.play-bar')?.remove();
     if (walk) this.app.append(this.playBar(walk));
     this.window.show(page, piece.name, () => walk && this.walkOn(walk));
+  }
+
+  /** In a preview: which of the update's changes show on this design. */
+  private changesHere(piece: string): HTMLElement | null {
+    const { update } = this.whole;
+    const here = (update?.changes ?? []).flatMap((c, i) => (this.changed(c).some((p) => p.id === piece) ? [{ text: c.text, i }] : []));
+    if (here.length === 0) return null;
+    return h('section', { class: 'info__part' }, h('h2', { text: this.now ? 'What the update changes here' : 'What this update changed here' }), h('ul', { class: 'dv-here' }, ...here.map(({ text, i }) => h('li', null, h('a', { text, attrs: { href: placeHash({ view: 'update', change: i }, this.versions) } })))));
   }
 
   private info(piece: ProjectPiece, state: string, page: ProjectPage): HTMLElement {
@@ -602,6 +808,7 @@ class ProjectViewer {
       'aside',
       { class: 'info', attrs: { 'aria-label': `About this ${piece.part ? 'part' : one}` } },
       h('h1', { text: piece.name }),
+      this.changesHere(piece.id),
       ...missing.map((v) => h('section', { class: 'info__part' }, h('p', { class: 'notice' }, h('span', { class: 'notice__text', text: `There is no ${name(v, this.versions[v.id])} version of this ${one}. This is ${name(v, page.versions[v.id])}.` })))),
       part('State', states),
       part('Where its buttons lead', rows(sameOnce(page.leads))),
@@ -617,6 +824,26 @@ class ProjectViewer {
 const ROOM: Record<DoorSize, number> = { third: 350, half: 560, wide: 780 };
 const DOOR_HEIGHT = 144;
 const DOOR_GAP = 14;
+
+/** Draws a ring around the places a page says these words. */
+function markWords(host: HTMLElement, doc: Document | null, text: string): void {
+  if (!doc?.body) return;
+  const plain = (s: string | null): string => (s ?? '').replace(/\s+/g, ' ').trim();
+  const wanted = plain(text);
+  const says = (el: Element): boolean => plain(el.textContent).includes(wanted);
+  // The smallest elements that hold all of it.
+  const places = wanted === '' ? [] : [...doc.body.querySelectorAll('*')].filter((el) => !el.closest('script, style, svg') && says(el) && ![...el.children].some(says));
+  const draw = (): void => {
+    for (const old of host.querySelectorAll('.dv-mark')) old.remove();
+    for (const el of places.slice(0, 12)) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      host.append(h('span', { class: 'dv-mark', attrs: { 'aria-hidden': 'true' }, style: { left: px(r.left), top: px(r.top), width: px(r.width), height: px(r.height) } }));
+    }
+  };
+  draw();
+  void doc.fonts?.ready.then(draw, () => undefined);
+}
 
 /** Buttons that say the same and lead to the same places, once. */
 function sameOnce(leads: Lead[]): Lead[] {

@@ -258,6 +258,40 @@ export interface ProjectPiece {
   madeFrom: string[];
 }
 
+/** One change an update makes, as one line, however many designs it shows on. */
+export interface ProjectChange {
+  /** In plain words, for example "“Members” is now “People”". */
+  text: string;
+  /** What it is about, for example "Words". */
+  kind: string;
+  /** Each page it shows on, before and after; null where there is none. */
+  places: { before: string | null; after: string | null }[];
+  /** Two values to read next to each other, when the change is not one to look at. */
+  was?: string | null;
+  now?: string | null;
+  /** The words it swaps, whole, to find them on the page. */
+  words?: { was: string | null; now: string | null };
+  /** The colours it swaps. */
+  colours?: { was: string | null; now: string | null };
+  /** The story it changes. */
+  map?: string;
+}
+
+/** What a pull request changes in a project. */
+export interface ProjectUpdate {
+  /** For example "PR 12" and "Onboarding refresh"; null when nobody said. */
+  name: string | null;
+  title: string | null;
+  base: CommitInfo | null;
+  changes: ProjectChange[];
+  /** Files that changed without showing on any design. */
+  unseen: string[];
+  /** Why there is nothing to compare, instead of the changes. */
+  note?: string;
+  /** The project as it is without the update; null when it can't be shown. */
+  before: ProjectData | null;
+}
+
 export interface ProjectMap {
   id: string;
   name: string;
@@ -287,6 +321,8 @@ export interface ProjectData {
   files?: { href: string; count: number; pictures: string[] };
   reviews?: Review[];
   framed?: true;
+  /** In a preview: what the update changes. */
+  update?: ProjectUpdate;
 }
 
 export interface Classification {

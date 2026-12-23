@@ -524,3 +524,45 @@
   .dv-map .step { position: static; width: auto; }
   .dv-map .step + .step { margin-top: 18px; }
 }
+
+/* An update: its changes on the left, the chosen one before and after on the right. */
+.dv-update { display: grid; grid-template-columns: 356px minmax(0, 1fr); }
+.dv-update__list { min-height: 0; padding: 28px 24px 32px 28px; overflow: auto; background: var(--color-ground); border-right: 1px solid var(--color-rule); }
+.dv-update__list h1 { font-family: var(--font-display); font-size: 32px; font-weight: 450; letter-spacing: -0.015em; line-height: 1.1; }
+.dv-update__meta { margin: 8px 0 22px; color: var(--color-ink-soft); font-size: 14px; line-height: 1.45; }
+.dv-update__list .pick-list { margin: 0 -14px; }
+.dv-update__list .pick__name { overflow-wrap: anywhere; }
+.dv-update__foot { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--color-rule); }
+.dv-update__show { min-height: 0; padding: 26px 40px 48px; overflow: auto; background: var(--color-wall); }
+.dv-update__on { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+.dv-update__on h2 { min-width: 0; color: var(--color-ink); font-family: var(--font-display); font-size: 26px; font-weight: 450; letter-spacing: -0.012em; line-height: 1.15; overflow-wrap: anywhere; }
+.dv-update__on .switcher { flex: none; margin-left: auto; }
+.dv-chips { display: flex; flex: none; }
+.dv-chip { width: 28px; height: 28px; border: 1px solid var(--color-rule-strong); border-radius: 50%; }
+.dv-chip + .dv-chip { margin-left: -8px; }
+.dv-place { padding: 18px 20px 22px; background: var(--color-ground); border: 1px solid var(--color-rule); border-radius: var(--radius-card); }
+.dv-place + .dv-place { margin-top: 20px; }
+.dv-place > h3 { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; font-size: 15px; font-weight: 600; }
+.dv-place > h3 a,
+.dv-here a { color: inherit; text-decoration: underline; text-decoration-color: var(--color-rule-strong); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.dv-place .compare-side .frame__shot { width: 100%; }
+.dv-single { max-width: 720px; }
+/* The marks stand on the page at its real size, so their lines undo its scale. */
+.dv-mark { position: absolute; z-index: 2; border-radius: calc(4px / var(--dv-scale)); outline: calc(2px / var(--dv-scale)) solid var(--color-accent); outline-offset: calc(3px / var(--dv-scale)); pointer-events: none; }
+.dv-over .dv-overlay { margin: 0 auto; }
+.dv-said { font-size: 14.5px; line-height: 1.5; }
+.dv-unseen { margin-top: 20px; color: var(--color-ink-soft); font-size: 13px; }
+.dv-unseen summary { cursor: pointer; }
+.dv-unseen ul,
+.dv-here { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.dv-here { font-size: 14px; line-height: 1.4; }
+
+@media (max-width: 767px) {
+  .dv-update { display: block; overflow: auto; }
+  .dv-update__list { padding: 22px 16px 24px; border-right: 0; border-bottom: 1px solid var(--color-rule); }
+  .dv-update__show { padding: 20px 16px 44px; }
+  .dv-update__on { flex-wrap: wrap; }
+  .dv-update__on .switcher { width: 100%; margin: 0; }
+  .dv-update__on .switcher button { flex: 1; }
+  .dv-place { padding: 14px 14px 16px; }
+}

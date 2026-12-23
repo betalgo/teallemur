@@ -8,6 +8,9 @@
 //   #/maps                              the project's stories
 //   #/map/start?device=phone            one of them
 //   #/sign-in?device=phone&play=start.0.1   the second page of its first walk
+//   #/update/2                          the second change of an update (in a preview)
+//
+// In a preview, now=1 is the project as it is without the update.
 
 import type { ProjectData, ProjectMap, ProjectPage, ProjectPiece } from '../model.ts';
 
@@ -24,6 +27,7 @@ export type Place =
   | { view: 'project' }
   | { view: 'group'; group: string }
   | { view: 'maps' }
+  | { view: 'update'; change: number }
   | { view: 'map'; map: string }
   | { view: 'design'; piece: string; state: string; walk?: Walk };
 
@@ -37,11 +41,11 @@ export function versionsOf(data: ProjectData, wanted: Versions = {}): Versions {
   );
 }
 
-export function placeHash(place: Place, versions: Versions): string {
-  if (place.view === 'project') return '#/';
+export function placeHash(place: Place, versions: Versions, now = false): string {
+  if (place.view === 'project') return now ? '#/?now=1' : '#/';
   const walk = place.view === 'design' ? place.walk : undefined;
-  const params = new URLSearchParams({ ...versions, ...(walk ? { play: `${walk.map}.${walk.play}.${walk.step}` } : {}) }).toString();
-  const at = place.view === 'group' ? `group/${place.group}` : place.view === 'map' ? `map/${place.map}` : place.view === 'maps' ? 'maps' : stepOf(place);
+  const params = new URLSearchParams({ ...versions, ...(walk ? { play: `${walk.map}.${walk.play}.${walk.step}` } : {}), ...(now && place.view !== 'update' ? { now: '1' } : {}) }).toString();
+  const at = place.view === 'update' ? `update/${place.change + 1}` : place.view === 'group' ? `group/${place.group}` : place.view === 'map' ? `map/${place.map}` : place.view === 'maps' ? 'maps' : stepOf(place);
   return `#/${at}${params ? `?${params}` : ''}`;
 }
 
@@ -51,6 +55,10 @@ export function readPlace(data: ProjectData, hash: string): { place: Place; vers
   const params = new URLSearchParams(m?.[2] ?? '');
   const versions = versionsOf(data, Object.fromEntries(params));
   const at = m?.[1] ?? '';
+  const change = /^update\/(\d+)$/.exec(at)?.[1];
+  if (data.update && (change !== undefined || at === 'update' || hash === '' || hash === '#')) {
+    return { place: { view: 'update', change: Math.min(Math.max(1, Number(change ?? 1)), Math.max(1, data.update.changes.length)) - 1 }, versions };
+  }
   if (at === 'maps' && data.maps.length > 0) return { place: { view: 'maps' }, versions };
   const map = /^map\/(.+)$/.exec(at)?.[1];
   if (map !== undefined && data.maps.some((x) => x.id === map)) return { place: { view: 'map', map }, versions };
@@ -99,6 +107,11 @@ export function mapLinks(data: ProjectData, map: ProjectMap, versions: Versions)
     const connection = data.connections.find((c) => c.from === from && c.to === to);
     return map.plays.length > 0 || lead || connection ? [{ from, to, label: lead ? lead.label : (connection?.note ?? null) }] : [];
   });
+}
+
+/** Whether an address asks for the project as it is, without the update. */
+export function asItIs(hash: string): boolean {
+  return new URLSearchParams(hash.split('?')[1] ?? '').get('now') === '1';
 }
 
 /** The options a piece comes in, per version. */

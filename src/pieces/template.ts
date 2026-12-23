@@ -186,14 +186,16 @@ const isRecord = (v: Value | undefined): v is { [key: string]: Value } => typeof
 /**
  * The value a path names, from the nearest scope that has all of it. A part
  * given workspace="Harbor" can therefore still use {{workspace.title}} from
- * the content.
+ * the content. `read` is told when the value is the content's, the last scope.
  */
-export function lookup(path: string, scopes: Scope[]): Value | undefined {
+export function lookup(path: string, scopes: Scope[], read?: (path: string) => void): Value | undefined {
   const steps = path === '.' ? ['.'] : path.split('.');
   for (const scope of scopes) {
     let v: Value | undefined = scope;
     for (const s of steps) v = isRecord(v) && Object.hasOwn(v, s) ? v[s] : undefined;
-    if (v !== undefined) return v;
+    if (v === undefined) continue;
+    if (scope === scopes[scopes.length - 1]) read?.(path);
+    return v;
   }
   return undefined;
 }
@@ -202,16 +204,16 @@ export function lookup(path: string, scopes: Scope[]): Value | undefined {
  * A text with the {{names}} in it filled in from the content, so a sentence
  * can stay whole in content.json. The names always mean the content's own.
  */
-export function fillText(text: string, content: Scope, problem: (message: string) => void, within: string[] = []): string {
+export function fillText(text: string, content: Scope, problem: (message: string) => void, read?: (path: string) => void, within: string[] = []): string {
   if (!text.includes('{{')) return text;
   return text.replace(VALUE, (_, written: string) => {
     const path = written.replace(/\s*\?$/, '');
-    const v = lookup(path, [content]);
+    const v = lookup(path, [content], read);
     if (within.includes(path)) problem(`{{${path}}} is made from itself`);
     else if (v === undefined || v === null) {
       if (path === written) problem(`nothing in the content is called {{${path}}}`);
     } else if (typeof v === 'object') problem(`{{${path}}} is ${Array.isArray(v) ? 'a list' : 'a group'}, not a word or number`);
-    else return fillText(String(v), content, problem, [...within, path]);
+    else return fillText(String(v), content, problem, read, [...within, path]);
     return '';
   });
 }
@@ -226,6 +228,8 @@ export interface Expansion {
   problem(piece: string, offset: number, rule: 'pieces/missing-word' | 'pieces/unknown-piece' | 'pieces/bad-template' | 'pieces/too-many', message: string): void;
   /** Called for every piece put inside another. */
   used(piece: string): void;
+  /** Called with every name whose value comes from the content. */
+  read?(path: string): void;
   /** How much one page may still grow: one per node, plus its text. */
   budget: number;
 }
@@ -256,26 +260,26 @@ function expand(nodes: Node[], scopes: Scope[], stack: string[], x: Expansion): 
     }
     if (n.kind === 'text') add(n.text);
     else if (n.kind === 'value') {
-      const v = lookup(n.path, scopes);
+      const v = lookup(n.path, scopes, x.read);
       if (v === undefined || v === null) {
         if (!n.optional) x.problem(piece, n.offset, 'pieces/missing-word', `nothing is called {{${n.path}}}; add it to content.json, or write {{${n.path}?}} if it may be missing`);
       } else if (typeof v === 'object') {
         x.problem(piece, n.offset, 'pieces/missing-word', `{{${n.path}}} is ${Array.isArray(v) ? 'a list' : 'a group'}, not a word or number`);
       } else {
         // A name that is missing here is reported once, where the content is checked.
-        const text = fillText(String(v), x.content, () => undefined);
+        const text = fillText(String(v), x.content, () => undefined, x.read);
         // Content may hold simple markup such as <b>; in an attribute only its text makes sense.
         add(n.inTag ? escapeHtml(decodeEntities(text.replace(/<[^>]*>/g, ''))) : text);
       }
     } else if (n.kind === 'each') {
-      const list = lookup(n.list, scopes);
+      const list = lookup(n.list, scopes, x.read);
       if (Array.isArray(list)) {
         for (const item of list) out += expand(n.body, [isRecord(item) ? { ...item, '.': item } : { '.': item }, ...scopes], stack, x);
       } else x.problem(piece, n.offset, 'pieces/missing-word', list === undefined ? `nothing is called ${n.list}` : `${n.list} is not a list`);
     } else if (n.kind === 'only') {
       const shown = n.rules.every((r) => {
         if (r.name !== 'has') return r.allowed.includes((r.name === 'state' ? x.state : x.versions[r.name]) ?? '');
-        const v = lookup(r.allowed.join(' '), scopes);
+        const v = lookup(r.allowed.join(' '), scopes, x.read);
         return v !== undefined && v !== null && v !== '' && v !== false;
       });
       if (shown) out += expand(n.body, scopes, stack, x);
@@ -292,7 +296,7 @@ function expand(nodes: Node[], scopes: Scope[], stack: string[], x: Expansion): 
       for (const p of n.passed) {
         const only = p.value[0];
         // A name passed on its own keeps its kind, so a list can be passed as a list.
-        const whole = p.value.length === 1 && only?.kind === 'value' ? lookup(only.path, scopes) : undefined;
+        const whole = p.value.length === 1 && only?.kind === 'value' ? lookup(only.path, scopes, x.read) : undefined;
         own[p.name] = typeof whole === 'object' && whole !== null ? whole : expand(p.value, scopes, stack, x);
       }
       // A part sees what it was given and the content, not the values around it.
