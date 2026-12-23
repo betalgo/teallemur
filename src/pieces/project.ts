@@ -10,7 +10,7 @@ import { validate } from '../check/schema.ts';
 import { KEBAB, decodeEntities, escapeHtml, lineIndex } from '../check/text.ts';
 import { isFile, listDir, readText } from '../files.ts';
 import { COMPONENTS_CSS, TOKENS_CSS } from '../layout.ts';
-import type { Finding } from '../model.ts';
+import type { Finding, Lead } from '../model.ts';
 import { PAGE_BUDGET, expandPiece, fillText, parseTemplate, walkNodes, type Scope, type Template, type Value } from './template.ts';
 
 export const PIECES_DIR = 'pieces';
@@ -69,8 +69,8 @@ export interface Page {
   height: number;
   html: string;
   details: Record<string, string>;
-  /** Each button that leads somewhere, in page order: the steps it can lead to, the usual one first. */
-  goes: string[][];
+  /** Each button that leads somewhere, in page order. */
+  leads: Lead[];
 }
 
 export interface Project {
@@ -225,10 +225,8 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
           problem: (piece, offset, rule, message) => report(pieceFile(piece), lines.get(piece)?.(offset) ?? 1, rule, message),
           budget: PAGE_BUDGET,
         });
-        const goes = parseHtml(body)
-          .tags.map((t) => decodeEntities(attrValue(t, 'data-goes') ?? '').split(/\s+/).filter(Boolean).map(asStep))
-          .filter((l) => l.length > 0);
-        for (const target of goes.flat()) {
+        const leads = leadsIn(body);
+        for (const target of leads.flatMap((l) => l.to)) {
           if (steps.has(target)) continue;
           const at = findIn(root, [id, ...own].map(pieceFile), target);
           report(at.path, at.line, 'connections/unknown-step', `a button leads to "${target}", which isn't a design or a state of one`);
@@ -245,7 +243,7 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
           height: size?.[1] ?? 1,
           html: pageHtml(p, id, state, picked, styles, body, fillText(design.lang ?? 'en', words, (m) => inDesign('/lang', 'pieces/missing-word', m))),
           details: Object.fromEntries([...facts(`/pieces/${id}`, p.details), ...facts(`/pieces/${id}/states/${state}`, typeof ofState === 'object' ? ofState.details : undefined)]),
-          goes,
+          leads,
         });
       }
     }
@@ -299,6 +297,30 @@ function sizeOf(design: PiecesJson, p: PieceJson, options: string[]): Size | nul
 /** Content's text without its simple markup, for places that show text only. */
 function plainText(html: string): string {
   return decodeEntities(html.replace(/<\/?[a-zA-Z][^>]*>/g, ''));
+}
+
+/** The elements with data-goes, with the words someone reads on them. */
+function leadsIn(html: string): Lead[] {
+  const { tags } = parseHtml(html);
+  return tags.flatMap((tag, i) => {
+    const to = decodeEntities(attrValue(tag, 'data-goes') ?? '').split(/\s+/).filter(Boolean).map(asStep);
+    if (to.length === 0) return [];
+    const spoken = attrValue(tag, 'aria-label');
+    if (spoken) return [{ label: decodeEntities(spoken).trim(), to }];
+    // From the end of the tag to the one that closes it.
+    const start = html.indexOf('>', Math.max(tag.offset, ...tag.attrs.map((a) => a.offset + (a.value?.length ?? 0)))) + 1;
+    const ends = new RegExp(`<(/?)${tag.name}(?=[\\s/>])`, 'gi');
+    ends.lastIndex = start;
+    let depth = 1;
+    let end = html.length;
+    for (let m = ends.exec(html); m && depth > 0; m = ends.exec(html)) {
+      depth += m[1] ? -1 : 1;
+      if (depth === 0) end = m.index;
+    }
+    const pictures = tags.slice(i + 1).filter((t) => t.offset < end).map((t) => attrValue(t, 'alt') ?? '');
+    const words = plainText(html.slice(start, end).replace(/<(svg|style|script)\b[^]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' '));
+    return [{ label: (words.trim() || decodeEntities(pictures.join(' '))).replace(/\s+/g, ' ').trim(), to }];
+  });
 }
 
 /** Where a text stands in the first of these files that has it, as a word of its own. */
@@ -358,7 +380,7 @@ function checkSteps(design: PiecesJson, pages: Page[], steps: Set<string>, inDes
     inDesign(pointer, 'connections/unknown-step', `${what} names "${written}", which isn't a design or a state of one`);
     return false;
   };
-  const leads = new Set(pages.flatMap((p) => p.goes.flat().map((to) => `${stepName(p.piece, p.state)} ${to}`)));
+  const leads = new Set(pages.flatMap((p) => p.leads.flatMap((l) => l.to).map((to) => `${stepName(p.piece, p.state)} ${to}`)));
   (design.connections ?? []).forEach((c, i) => {
     known(`/connections/${i}/from`, c.from, 'a connection');
     known(`/connections/${i}/to`, c.to, 'a connection');

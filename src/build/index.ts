@@ -9,7 +9,7 @@ import { assetFiles } from '../images.ts';
 import { COPIED_DIRS, SCREEN_PATH, TOKENS_CSS, isHtml } from '../layout.ts';
 import { GENERATOR, MANIFEST_FILE } from '../manifest.ts';
 import type { DesignJson, Finding, Manifest, OverviewCard, Review, ViewerData } from '../model.ts';
-import { OVERVIEW_DIR, appliedStack, fontAliases, fontFacesCss, overviewPage, type OverviewPage } from '../overview/page.ts';
+import { OVERVIEW_DIR, appliedStack, fontAliases, fontFacesCss, overviewPage, type OverviewInput, type OverviewPage } from '../overview/page.ts';
 import { buildOverview } from '../overview/tokens.ts';
 import { writeProject } from '../pieces/build.ts';
 import { PRODUCT_NAME } from '../product.ts';
@@ -90,7 +90,7 @@ export function buildProduct(options: BuildOptions): BuildResult {
 
   if (check.project) {
     const dir = productDir(options.out, check.project.design.slug, [repo, base]);
-    const manifest = writeProject(repo, dir, files, check.project, commit);
+    const manifest = writeProject(repo, dir, files, check.project, commit, { framed, reviews: options.reviews ?? [] });
     copyViewer(options.viewerAssets, join(dir, VIEWER_DIR));
     writeJson(join(dir, MANIFEST_FILE), manifest);
     return { findings: [], productDir: dir, manifest };
@@ -112,7 +112,12 @@ export function buildProduct(options: BuildOptions): BuildResult {
   const boardHref = base === undefined ? '../' : `../${BOARD_DIR}/`;
   const label = options.label ?? null;
   const change = base === undefined ? undefined : changeName(label);
-  const overview = writeOverview(dir, read(TOKENS_CSS), design, pages, commit, boardHref, framed);
+  const size = (p: PageInfo): OverviewPage => {
+    const vp = design.viewports.find((v) => v.id === p.viewports[0]) ?? (design.viewports[0] as DesignJson['viewports'][number]);
+    return { path: p.path, title: p.title, viewport: vp };
+  };
+  const ofKind = (kind: PageInfo['kind']): OverviewPage[] => pages.filter((p) => p.kind === kind).sort(byOrder).map(size);
+  const overview = writeOverview(dir, read(TOKENS_CSS), { product, brand: ofKind('brand'), components: ofKind('component'), commit, boardHref, framed });
   const assets = assetFiles(repo, files);
   if (assets.length > 0) {
     mkdirSync(join(dir, FILES_DIR), { recursive: true });
@@ -205,23 +210,14 @@ function productDir(out: string, slug: string, protect: (string | undefined)[]):
  * product's tokens.css, and returns the board's overview card; null when the
  * product has no tokens.
  */
-function writeOverview(dir: string, tokensCss: string | null, design: DesignJson, pages: PageInfo[], commit: Manifest['commit'], boardHref: string, framed: boolean): OverviewCard | null {
+export function writeOverview(dir: string, tokensCss: string | null, page: Omit<OverviewInput, 'overview' | 'aliases'>): OverviewCard | null {
   if (tokensCss === null) return null;
   const overview = buildOverview(tokensCss);
   if (overview.total === 0) return null;
   const aliases = fontAliases(overview.fontFaces);
-  const size = (p: PageInfo): OverviewPage => {
-    const vp = design.viewports.find((v) => v.id === p.viewports[0]) ?? (design.viewports[0] as DesignJson['viewports'][number]);
-    return { path: p.path, title: p.title, viewport: vp };
-  };
-  const brand = pages.filter((p) => p.kind === 'brand').sort(byOrder).map(size);
-  const components = pages.filter((p) => p.kind === 'component').sort(byOrder).map(size);
   mkdirSync(join(dir, OVERVIEW_DIR), { recursive: true });
   writeFileSync(join(dir, OVERVIEW_DIR, 'fonts.css'), fontFacesCss(overview.fontFaces, aliases));
-  writeFileSync(
-    join(dir, OVERVIEW_DIR, 'index.html'),
-    overviewPage({ product: { name: design.name, slug: design.slug }, commit, overview, aliases, brand, components, boardHref, framed }),
-  );
+  writeFileSync(join(dir, OVERVIEW_DIR, 'index.html'), overviewPage({ ...page, overview, aliases }));
   return {
     href: `${OVERVIEW_DIR}/`,
     fonts: `${OVERVIEW_DIR}/fonts.css`,

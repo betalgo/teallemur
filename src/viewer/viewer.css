@@ -452,3 +452,41 @@
   .dv-ds .collapsed { margin-top: 36px; }
   .dv-ds .page-foot { margin-top: 28px; }
 }
+
+/* ------------------------------------------ a project written as pieces */
+
+.dv-project { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+.dv-project > .top-bar { flex: none; }
+.dv-project > main { flex: 1; min-height: 0; outline: none; }
+.dv-home { color: inherit; text-decoration: none; }
+.dv-crumb a { overflow: hidden; color: inherit; text-decoration: none; text-overflow: ellipsis; }
+.dv-crumb a:hover { color: var(--color-ink); }
+.top-bar__start > .dv-home + .dv-crumb { height: 22px; padding-left: 18px; border-left: 1px solid var(--color-rule); }
+.dv-project .step { min-width: 0; }
+.dv-title { font-family: var(--font-display); font-size: 30px; font-weight: 450; letter-spacing: -0.015em; line-height: 1.1; }
+.dv-wall > .dv-reviews + .dv-doors { margin-top: 40px; }
+
+/* The pictures on a door: as tall as it, side by side. */
+.dv-doors { --door-height: 144px; }
+.dv-doors .dv-shot { flex: none; width: min(100%, calc(var(--door-height) * var(--ratio))); }
+.dv-palette { display: flex; width: 100%; height: 100%; }
+.dv-palette i { flex: 1; }
+.dv-door-files img { flex: 0 1 auto; min-width: 0; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius-inner); }
+
+.dv-design { display: grid; grid-template-columns: minmax(0, 1fr) 348px; }
+.dv-design .info { min-height: 0; overflow: auto; }
+.dv-use { display: grid; align-content: center; justify-items: center; min-height: 0; padding: 28px 36px; overflow: hidden; background: var(--color-wall); }
+.dv-use__shot { aspect-ratio: auto; }
+.dv-use__frame { position: absolute; left: 0; top: 0; display: block; border: 0; transform-origin: 0 0; }
+.dv-use__frame.is-coming { visibility: hidden; }
+.dv-lead-note { display: block; margin-top: 2px; color: var(--color-ink-faint); font-size: 13px; }
+
+@media (max-width: 767px) {
+  .dv-doors { --door-height: 104px; }
+  .dv-wall > .dv-reviews + .dv-doors { margin-top: 26px; }
+  .dv-title { font-size: 26px; }
+  .top-bar__start > .dv-home + .dv-crumb { padding-left: 12px; }
+  .dv-design { display: block; overflow: auto; }
+  .dv-design .info { overflow: visible; }
+  .dv-use { padding: 18px 16px 24px; overflow: visible; }
+}

@@ -226,6 +226,58 @@ export interface ViewerData {
   change?: string;
 }
 
+/** A button on a page of a project, and the steps it can lead to, the usual one first. */
+export interface Lead {
+  /** The button's words; '' when it has none. */
+  label: string;
+  to: string[];
+}
+
+export interface ProjectPage {
+  /** Relative to the product folder, for example "pages/sign-in--wrong--phone.html". */
+  path: string;
+  piece: string;
+  state: string;
+  /** Version id to option id. */
+  versions: Record<string, string>;
+  width: number;
+  height: number;
+  details: Record<string, string>;
+  leads: Lead[];
+}
+
+export interface ProjectPiece {
+  id: string;
+  name: string;
+  group: string;
+  /** Something other designs are made from. */
+  part: boolean;
+  /** The one called "normal" is the usual one. */
+  states: { id: string; name: string }[];
+  /** The parts it is made from, in order of first use. */
+  madeFrom: string[];
+}
+
+/** What the viewer reads for a repo written as pieces (src/pieces/). */
+export interface ProjectData {
+  kind: 'project';
+  product: { name: string; slug: string };
+  commit: CommitInfo | null;
+  /** What the project calls its designs: one, and many. */
+  word: [string, string];
+  versions: { id: string; label: string; options: { id: string; name: string }[] }[];
+  groups: { id: string; title: string }[];
+  pieces: ProjectPiece[];
+  pages: ProjectPage[];
+  connections: { from: string; to: string; note?: string }[];
+  /** The page of the project's colours and type; absent when it has no tokens. */
+  overview?: OverviewCard;
+  /** The page of the project's image files; absent when it has none. */
+  files?: { href: string; count: number; pictures: string[] };
+  reviews?: Review[];
+  framed?: true;
+}
+
 export interface Classification {
   /** Pages whose bytes differ between base and head. */
   changed: string[];

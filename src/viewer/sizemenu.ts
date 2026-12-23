@@ -26,36 +26,41 @@ export interface SizeMenuOptions {
 let menus = 0;
 
 export function sizeMenu(viewports: Viewport[], current: string, pick: (id: string) => void, opts: SizeMenuOptions = {}): SizeControl {
+  return optionMenu('Size', viewports.map((v) => ({ id: v.id, name: humanize(v.id), dims: `${v.width} × ${v.height}` })), current, pick, opts);
+}
+
+/** The same menu for any list of options: a project's versions, for example. */
+export function optionMenu(label: string, choices: { id: string; name: string; dims?: string }[], current: string, pick: (id: string) => void, opts: SizeMenuOptions = {}): SizeControl {
   const listId = `dv-size-menu-${++menus}`;
   const name = h('span', { class: 'size-menu__name' });
   const dims = h('span', { class: 'size-menu__dims' });
   const button = h(
     'button',
     { class: 'size-menu__button', attrs: { type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': listId } },
-    h('span', { class: 'size-menu__label', text: 'Size' }),
+    h('span', { class: 'size-menu__label', text: label }),
     name,
     dims,
     icon('expanded'),
   );
-  const options = viewports.map((vp) => {
+  const options = choices.map((c) => {
     const option = h(
       'button',
       {
         class: 'size-menu__option',
-        attrs: { type: 'button', role: 'menuitemradio', 'aria-checked': 'false', 'data-viewport': vp.id, tabindex: -1, disabled: opts.disabled?.(vp.id) ?? false },
+        attrs: { type: 'button', role: 'menuitemradio', 'aria-checked': 'false', 'data-viewport': c.id, tabindex: -1, disabled: opts.disabled?.(c.id) ?? false },
       },
       h('span'),
-      h('span', { text: humanize(vp.id) }),
-      h('span', { class: 'size-menu__option-dims', text: `${vp.width} × ${vp.height}` }),
+      h('span', { text: c.name }),
+      h('span', { class: 'size-menu__option-dims', text: c.dims ?? '' }),
     );
     option.addEventListener('click', () => {
       if (option.disabled) return;
       close(true);
-      pick(vp.id);
+      pick(c.id);
     });
     return option;
   });
-  const list = h('div', { class: 'size-menu__list', attrs: { id: listId, role: 'menu', 'aria-label': 'Size', hidden: true } }, ...options);
+  const list = h('div', { class: 'size-menu__list', attrs: { id: listId, role: 'menu', 'aria-label': label, hidden: true } }, ...options);
   const el = h('div', { class: `size-menu${opts.extraClass ? ` ${opts.extraClass}` : ''}` }, button, list);
 
   const enabled = (): HTMLButtonElement[] => options.filter((o) => !o.disabled);
@@ -108,9 +113,9 @@ export function sizeMenu(viewports: Viewport[], current: string, pick: (id: stri
   });
 
   const set = (id: string): void => {
-    const vp = viewports.find((v) => v.id === id);
-    name.textContent = vp ? humanize(vp.id) : '';
-    dims.textContent = vp ? `${vp.width} × ${vp.height}` : '';
+    const chosen = choices.find((c) => c.id === id);
+    name.textContent = chosen?.name ?? '';
+    dims.textContent = chosen?.dims ?? '';
     for (const o of options) {
       const on = o.getAttribute('data-viewport') === id;
       o.setAttribute('aria-checked', String(on));

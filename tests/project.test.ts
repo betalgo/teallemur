@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { parseHTML } from 'linkedom';
+import { buildProduct } from '../src/build/index.ts';
+import type { ProjectData } from '../src/model.ts';
+import { doorSizes, pageFor, placeHash, readPlace, search, stepName, versionsOf } from '../src/viewer/places.ts';
+import { mountProject } from '../src/viewer/project.ts';
+import { PIECES, ROOT, cleanup, tempDir } from './helpers.ts';
+
+after(cleanup);
+
+/** The viewer's data as the build writes it into the page. */
+function built(options: { framed?: boolean; reviews?: boolean } = {}): ProjectData {
+  const out = tempDir();
+  const review = { product: 'corner-cafe', title: 'A warmer red', number: 7, url: 'https://example.com/pull/7', previewUrl: 'https://example.com/preview', updatedAt: '2026-12-23T10:00:00Z' };
+  const result = buildProduct({
+    repo: PIECES,
+    out,
+    viewerAssets: join(ROOT, 'dist', 'viewer'),
+    ...(options.framed ? { framed: true } : {}),
+    ...(options.reviews ? { reviews: [review, { ...review, product: 'another', title: 'Not ours' }] } : {}),
+  });
+  assert.deepEqual(result.findings, []);
+  const { document } = parseHTML(readFileSync(join(out, 'corner-cafe', 'index.html'), 'utf8'));
+  return JSON.parse(document.getElementById('dv-data')?.textContent ?? '') as ProjectData;
+}
+
+describe('places in a project', () => {
+  let data: ProjectData;
+  before(() => {
+    data = built();
+  });
+
+  test('every design, section and the project have an address that leads back to them', () => {
+    const versions = versionsOf(data, { device: 'phone', language: 'es' });
+    for (const place of [{ view: 'design', piece: 'sign-in', state: 'wrong' }, { view: 'design', piece: 'home', state: 'normal' }, { view: 'group', group: 'pages' }] as const) {
+      assert.deepEqual(readPlace(data, placeHash(place, versions)), { place, versions });
+    }
+    assert.deepEqual(readPlace(data, placeHash({ view: 'project' }, versions)).place, { view: 'project' });
+  });
+
+  test('an address nobody made opens the project, in versions that exist', () => {
+    for (const hash of ['', '#', '#/nothing', '#/home:nothing', '#/group/nothing', '#/constructor', '#/%']) {
+      assert.deepEqual(readPlace(data, hash).place, { view: 'project' }, hash);
+    }
+    assert.deepEqual(readPlace(data, '#/home?device=watch&language=es&x=1').versions, { device: 'desktop', language: 'es' });
+  });
+
+  test('a design that does not come in a version shows its closest page', () => {
+    assert.equal(pageFor(data, 'poster', 'normal', { device: 'phone', language: 'es' })?.path, 'pages/poster--normal--desktop--es.html');
+    assert.equal(pageFor(data, 'home', 'empty', { device: 'phone', language: 'es' })?.path, 'pages/home--empty--phone--es.html');
+    assert.equal(pageFor(data, 'home', 'nothing', {}), null);
+  });
+
+  test('a step is named by its design, and by its state alone from the same design', () => {
+    assert.equal(stepName(data, 'home'), 'Home');
+    assert.equal(stepName(data, 'sign-in:wrong'), 'Sign in: Wrong password');
+    assert.equal(stepName(data, 'sign-in:wrong', 'sign-in'), 'Wrong password');
+  });
+
+  test('search looks at names, sections and states', () => {
+    const found = (q: string): string[] => search(data, q).map((p) => p.id);
+    assert.deepEqual(found('sign'), ['sign-in']);
+    assert.deepEqual(found('PASSWORD pages'), ['sign-in']);
+    assert.deepEqual(found('parts'), ['logo', 'card']);
+    assert.deepEqual(found('nothing here'), []);
+    assert.deepEqual(found('  '), []);
+  });
+
+  test('doors always fill their rows', () => {
+    const width = { third: 2, half: 3, wide: 4 };
+    for (let n = 2; n < 14; n++) {
+      const sizes = doorSizes(n);
+      assert.equal(sizes.length, n);
+      assert.equal(sizes.reduce((sum, s) => sum + width[s], 0) % 6, 0, `${n} doors`);
+    }
+  });
+});
+
+describe('the project viewer', () => {
+  let app: HTMLElement;
+  let win: { location: { hash: string }; dispatchEvent(e: unknown): boolean; Event: typeof Event };
+
+  /** Mounts the real viewer in a DOM without layout, at an address. */
+  function open(data: ProjectData, hash = ''): void {
+    const { document, window } = parseHTML('<!doctype html><html><body><div id="app"></div></body></html>');
+    window.HTMLElement.prototype.focus = () => undefined;
+    Object.assign(window, { location: { hash }, history: { replaceState: (_: unknown, __: string, to: string) => void (window.location.hash = to) } });
+    Object.assign(globalThis, {
+      document,
+      window,
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      IntersectionObserver: class {
+        observe() {}
+        unobserve() {}
+      },
+      getComputedStyle: () => ({ getPropertyValue: () => '0' }),
+    });
+    win = window as unknown as typeof win;
+    app = document.getElementById('app') as unknown as HTMLElement;
+    mountProject(data, app);
+  }
+  const goTo = (hash: string): void => {
+    win.location.hash = hash;
+    win.dispatchEvent(new win.Event('hashchange'));
+  };
+  const texts = (selector: string): string[] => [...app.querySelectorAll(selector)].map((el) => el.textContent.trim());
+  const info = (title: string): Element | undefined => [...app.querySelectorAll('.info__part')].find((p) => p.querySelector('h2')?.textContent === title);
+  const click = (selector: string, text: string): void => {
+    const el = [...app.querySelectorAll(selector)].find((e) => e.textContent.trim() === text);
+    assert.ok(el, `no ${selector} "${text}"`);
+    el.dispatchEvent(new win.Event('click', { bubbles: true, cancelable: true }));
+  };
+
+  test('the project page has a door for each section the project has, and its colours', () => {
+    open(built());
+    assert.deepEqual(texts('.door__title'), ['Pages', 'Posters', 'Parts', 'Colours and type']);
+    assert.deepEqual(texts('.door__meta'), ['2 pages', '1 page', '2 parts', '3 colours · 1 font']);
+    assert.equal(app.querySelector('.review-panel'), null);
+  });
+
+  test('a section with one design opens it straight away', () => {
+    open(built());
+    const hrefs = [...app.querySelectorAll('.door')].map((d) => d.getAttribute('href'));
+    assert.deepEqual(hrefs.slice(0, 2), ['#/group/pages?device=desktop&language=en', '#/poster?device=desktop&language=en']);
+  });
+
+  test('only this project’s pull requests wait for review', () => {
+    open(built({ reviews: true }));
+    assert.deepEqual(texts('.review-row__title'), ['A warmer red']);
+    assert.deepEqual([...app.querySelectorAll('.review-row a')].map((a) => a.getAttribute('href')), ['https://example.com/preview', 'https://example.com/pull/7']);
+  });
+
+  test('a design says its states, where its buttons lead and what it is made from', () => {
+    open(built(), '#/sign-in:wrong?device=phone&language=en');
+    assert.equal(app.querySelector('.dv-use__frame')?.getAttribute('src'), 'pages/sign-in--wrong--phone--en.html');
+    assert.deepEqual(texts('.pick'), ['Normal', 'Wrong password']);
+    assert.equal(app.querySelector('.pick[aria-pressed="true"]')?.textContent, 'Wrong password');
+    assert.deepEqual(texts('.leads li > span:first-child'), ['Sign in']);
+    assert.deepEqual([...(info('Where its buttons lead')?.querySelectorAll('a') ?? [])].map((a) => [a.textContent, a.getAttribute('href')]), [
+      ['Home', '#/home?device=phone&language=en'],
+      ['Wrong password', '#/sign-in:wrong?device=phone&language=en'],
+    ]);
+    assert.deepEqual([...(info('Details')?.querySelectorAll('dt') ?? [])].map((d) => d.textContent), ['Size', 'Purpose', 'Note']);
+    assert.deepEqual([...(info('Made from')?.querySelectorAll('a') ?? [])].map((a) => a.textContent), ['Logo']);
+  });
+
+  test('switching a version stays on the design and does not add a step to go back over', () => {
+    open(built(), '#/sign-in?device=desktop&language=en');
+    click('.switcher button', 'Phone');
+    assert.equal(win.location.hash, '#/sign-in?device=phone&language=en');
+    assert.equal(app.querySelector('.switcher [aria-pressed="true"]')?.textContent, 'Phone');
+    click('.size-menu__option', 'Español');
+    assert.equal(win.location.hash, '#/sign-in?device=phone&language=es');
+  });
+
+  test('the design on screen stays until the next one has loaded', () => {
+    open(built(), '#/sign-in?device=desktop&language=en');
+    goTo('#/home?device=desktop&language=en');
+    const frames = [...app.querySelectorAll('.dv-use__frame')];
+    assert.deepEqual(frames.map((f) => f.classList.contains('is-coming')), [false, true]);
+    frames[1]?.dispatchEvent(new win.Event('load'));
+    assert.deepEqual([...app.querySelectorAll('.dv-use__frame')].map((f) => f.getAttribute('src')), ['pages/home--normal--desktop--en.html']);
+    assert.equal(app.querySelector('.info h1')?.textContent, 'Home');
+  });
+
+  test('a design that does not come in a version says so and shows the one it has', () => {
+    open(built(), '#/poster?device=phone&language=en');
+    assert.match(app.querySelector('.notice')?.textContent ?? '', /no Phone version of this page\. This is Desktop\./);
+    assert.equal(app.querySelector('.switcher [aria-pressed="true"]')?.textContent, 'Desktop');
+    assert.deepEqual([...app.querySelectorAll('.switcher button')].map((b) => b.hasAttribute('disabled')), [false, true]);
+  });
+
+  test('a connection without a button shows on both sides', () => {
+    open(built(), '#/poster');
+    assert.match(info('What comes before and after')?.textContent ?? '', /After it.*Sign in.*the code on the poster/);
+    goTo('#/sign-in');
+    assert.match(info('What comes before and after')?.textContent ?? '', /Before it.*Window poster/);
+  });
+
+  test('a part says where it is used and has no versions of its own', () => {
+    open(built(), '#/logo');
+    assert.deepEqual([...(info('Used in')?.querySelectorAll('a') ?? [])].map((a) => a.textContent), ['Sign in', 'Home', 'Window poster']);
+    assert.equal(app.querySelector('.switcher, .size-menu'), null);
+  });
+
+  test('nothing in the viewer approves, edits or decides', () => {
+    for (const hash of ['', '#/group/pages', '#/sign-in', '#/logo']) {
+      open(built({ reviews: true }), hash);
+      assert.deepEqual(texts('button, a').filter((t) => /approve|edit|choose|accept|reject|comment/i.test(t)), []);
+    }
+  });
+
+  test('framed, the bar leaves out the mark and name', () => {
+    open(built({ framed: true }), '#/sign-in');
+    assert.ok(app.querySelector('.top-bar--in-app'));
+    assert.equal(app.querySelector('.lockup'), null);
+    open(built(), '#/sign-in');
+    assert.ok(app.querySelector('.lockup'));
+  });
+});

@@ -1,4 +1,4 @@
-/* Made by design:sync from design-system/tokens.css at 739d3bbda79c47f460667a75c0011af62425a6b9. Do not edit; see design-source.json. */
+/* Made by design:sync from design-system/tokens.css at a326dfe5f537e0d13f927f6fb22da4a098f51fdd. Do not edit; see design-source.json. */
 @font-face {
   font-family: "Newsreader";
   src: url("assets/fonts/newsreader-Newsreader.woff2") format("woff2");
@@ -64,6 +64,11 @@
   --radius-card: 10px;
   --radius-panel: 14px;
   --radius-pill: 999px;
+}
+
+:root {
+  --font-email-title: Georgia, "Times New Roman", serif;
+  --font-email: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
 :root {

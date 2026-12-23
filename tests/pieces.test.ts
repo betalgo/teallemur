@@ -166,7 +166,7 @@ describe('a repo written as pieces', () => {
   test('knows what each piece is made from and where its buttons lead', () => {
     const p = project(PIECES);
     assert.deepEqual(p.madeFrom, { 'sign-in': ['logo'], home: ['logo', 'card'], poster: ['logo'], logo: [], card: [] });
-    assert.deepEqual(page(p, 'sign-in--normal--desktop--en').goes, [['home', 'sign-in:wrong']]);
+    assert.deepEqual(page(p, 'sign-in--normal--desktop--en').leads, [{ label: 'Sign in', to: ['home', 'sign-in:wrong'] }]);
   });
 
   test('a state adds its own details to the piece’s', () => {
