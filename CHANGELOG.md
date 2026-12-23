@@ -3,6 +3,12 @@
 What changed in each release of Teal Lemur, and what readers of its output
 need to update. Releases are semver tags.
 
+## 0.18.1
+
+In a project's top bar, names are cut only where there is no room for them.
+
+Commands, the output, the manifest and `check` do not change.
+
 ## 0.18.0
 
 **This release has a security fix.** A `design.json` made to do harm could make
