@@ -9,6 +9,7 @@
 // never runs code, so a repo can't do anything while it is being built.
 
 import { decodeEntities, escapeHtml } from '../check/text.ts';
+import { withoutTags } from './markup.ts';
 
 export type Value = string | number | boolean | null | Value[] | { [key: string]: Value };
 export type Scope = { [key: string]: Value };
@@ -32,9 +33,17 @@ export interface Template {
   errors: { offset: number; message: string }[];
 }
 
-const VALUE = /\{\{\s*([^{}]*?)\s*\}\}/g;
-const TOKEN = /\{\{\s*([^{}]*?)\s*\}\}|<\/?(each|only|piece)(?![\w-])/g;
+// The spaces around a name are trimmed in code: matching them here would try every way to share them out.
+const VALUE = /\{\{([^{}]*)\}\}/g;
+const TOKEN = /\{\{([^{}]*)\}\}|<\/?(each|only|piece)(?![\w-])/g;
 const PATH = /^(?:\.|[A-Za-z_][\w-]*(?:\.[\w-]+)*)$/;
+const isPath = (s: string): boolean => s.length <= 200 && PATH.test(s);
+
+/** How deep tags may stand in each other in one file, and in a page with all its parts. */
+const FILE_DEPTH = 100;
+const PAGE_DEPTH = 400;
+/** The most one text may grow to when the names in it are filled in. */
+const TEXT_LIMIT = 1_000_000;
 
 interface Attribute {
   name: string;
@@ -45,7 +54,7 @@ interface Attribute {
 /** Reads a tag's attributes from `at`; `end` is just after the ">". */
 function readTag(src: string, at: number): { attrs: Attribute[]; selfClosing: boolean; end: number } | null {
   const attrs: Attribute[] = [];
-  const attribute = /([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/y;
+  const attribute = /([^\s=/<>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/y;
   let i = at;
   for (;;) {
     while (/\s/.test(src[i] ?? '')) i++;
@@ -88,10 +97,11 @@ export function parseTemplate(src: string): Template {
   const html = tagTracker();
   let at = 0;
 
-  const valueNode = (written: string, offset: number, inTag: boolean): Node | null => {
+  const valueNode = (between: string, offset: number, inTag: boolean): Node | null => {
+    const written = between.trim();
     const optional = written.endsWith('?');
     const path = optional ? written.slice(0, -1).trim() : written;
-    if (PATH.test(path)) return { kind: 'value', path, optional, inTag, offset };
+    if (isPath(path)) return { kind: 'value', path, optional, inTag, offset };
     problem(offset, `"{{${written}}}" is not a name; write {{name}} or {{group.name}}`);
     return null;
   };
@@ -110,8 +120,13 @@ export function parseTemplate(src: string): Template {
     return out;
   };
 
-  const parse = (closing: string | null, openedAt: number): Node[] => {
+  const parse = (closing: string | null, openedAt: number, depth: number): Node[] => {
     const nodes: Node[] = [];
+    if (depth > FILE_DEPTH) {
+      problem(openedAt, `tags stand in each other more than ${FILE_DEPTH} deep`);
+      at = src.length;
+      return nodes;
+    }
     const text = (to: number): void => {
       if (to <= at) return;
       const chunk = src.slice(at, to);
@@ -149,10 +164,11 @@ export function parseTemplate(src: string): Template {
         continue;
       }
       at = tag.end;
-      const body = tag.selfClosing ? [] : parse(name, offset);
+      const body = tag.selfClosing ? [] : parse(name, offset, depth + 1);
       if (name === 'each') {
-        const list = tag.attrs.find((a) => a.name === 'in')?.value.replace(/^\s*\{\{\s*|\s*\}\}\s*$/g, '') ?? '';
-        if (PATH.test(list)) nodes.push({ kind: 'each', list, body, offset });
+        const written = tag.attrs.find((a) => a.name === 'in')?.value.trim() ?? '';
+        const list = written.startsWith('{{') && written.endsWith('}}') ? written.slice(2, -2).trim() : written;
+        if (isPath(list)) nodes.push({ kind: 'each', list, body, offset });
         else problem(offset, '<each> needs in="the name of a list"');
       } else if (name === 'only') {
         const rules = tag.attrs.map((a) => ({ name: a.name, allowed: a.value.split(/\s+/).filter(Boolean), offset: a.offset }));
@@ -167,7 +183,7 @@ export function parseTemplate(src: string): Template {
     }
   };
 
-  const nodes = parse(null, 0);
+  const nodes = parse(null, 0, 0);
   return { nodes, errors };
 }
 
@@ -200,22 +216,68 @@ export function lookup(path: string, scopes: Scope[], read?: (path: string) => v
   return undefined;
 }
 
+interface Filled {
+  text: string;
+  /** The names in it, not the ones in what they stand for. */
+  names: string[];
+  problems: string[];
+  /** What is wrong with every text that holds this one: it goes round in a circle or grows without end. */
+  hopeless: string | null;
+}
+
+/** What each name of some content stands for, once worked out. */
+const worked = new WeakMap<Scope, Map<string, Filled>>();
+
+function fill(text: string, content: Scope, within: string[]): Filled {
+  const known = worked.get(content) ?? new Map<string, Filled>();
+  worked.set(content, known);
+  const out: Filled = { text: '', names: [], problems: [], hopeless: null };
+  let from = 0;
+  for (const m of text.matchAll(VALUE)) {
+    out.text += text.slice(from, m.index);
+    from = m.index + m[0].length;
+    const written = (m[1] ?? '').trim();
+    const optional = written.endsWith('?');
+    const path = optional ? written.slice(0, -1).trim() : written;
+    const v = lookup(path, [content], () => void out.names.push(path));
+    if (within.includes(path)) out.hopeless ??= `{{${path}}} is made from itself`;
+    else if (v === undefined || v === null) {
+      if (!optional) out.problems.push(`nothing in the content is called {{${path}}}`);
+    } else if (typeof v === 'object') out.problems.push(`{{${path}}} is ${Array.isArray(v) ? 'a list' : 'a group'}, not a word or number`);
+    else if (within.length >= FILE_DEPTH) out.hopeless ??= `{{${path}}} is made from names more than ${FILE_DEPTH} deep`;
+    else {
+      const inner = known.get(path) ?? fill(String(v), content, [...within, path]);
+      known.set(path, inner);
+      out.hopeless ??= inner.hopeless;
+      if (out.text.length + inner.text.length > TEXT_LIMIT) {
+        out.hopeless ??= `{{${path}}} makes it longer than ${TEXT_LIMIT} characters`;
+        return out;
+      }
+      out.text += inner.text;
+    }
+  }
+  out.text += text.slice(from);
+  return out;
+}
+
 /**
  * A text with the {{names}} in it filled in from the content, so a sentence
- * can stay whole in content.json. The names always mean the content's own.
+ * can stay whole in content.json. The names always mean the content's own. A
+ * problem inside what a name stands for is told where that is written.
  */
-export function fillText(text: string, content: Scope, problem: (message: string) => void, read?: (path: string) => void, within: string[] = []): string {
+export function fillText(text: string, content: Scope, problem: (message: string) => void, read?: (path: string) => void): string {
   if (!text.includes('{{')) return text;
-  return text.replace(VALUE, (_, written: string) => {
-    const path = written.replace(/\s*\?$/, '');
-    const v = lookup(path, [content], read);
-    if (within.includes(path)) problem(`{{${path}}} is made from itself`);
-    else if (v === undefined || v === null) {
-      if (path === written) problem(`nothing in the content is called {{${path}}}`);
-    } else if (typeof v === 'object') problem(`{{${path}}} is ${Array.isArray(v) ? 'a list' : 'a group'}, not a word or number`);
-    else return fillText(String(v), content, problem, read, [...within, path]);
-    return '';
-  });
+  const filled = fill(text, content, []);
+  for (const p of filled.hopeless === null ? filled.problems : [...filled.problems, filled.hopeless]) problem(p);
+  if (read) {
+    const names = new Set(filled.names);
+    // A Set goes on to what is added while it is gone through.
+    for (const n of names) {
+      read(n);
+      for (const inner of worked.get(content)?.get(n)?.names ?? []) names.add(inner);
+    }
+  }
+  return filled.text;
 }
 
 export interface Expansion {
@@ -230,8 +292,11 @@ export interface Expansion {
   used(piece: string): void;
   /** Called with every name whose value comes from the content. */
   read?(path: string): void;
-  /** How much one page may still grow: one per node, plus its text. */
+  /** How much one page may still cost: its text, and the work of putting it together. */
   budget: number;
+  /** Set once the budget is gone. */
+  over?: boolean;
+  depth?: number;
 }
 
 /** What one page may cost, so content that repeats itself can't fill the disk. */
@@ -246,20 +311,33 @@ export function expandPiece(piece: string, own: Scope, x: Expansion): string {
 /** `scopes` run from the nearest to the content; `stack` is the pieces being expanded, the current one last. */
 function expand(nodes: Node[], scopes: Scope[], stack: string[], x: Expansion): string {
   const piece = stack[stack.length - 1] ?? '';
+  if ((x.depth ?? 0) >= PAGE_DEPTH) {
+    x.problem(piece, 0, 'pieces/bad-template', `with its parts, tags stand in each other more than ${PAGE_DEPTH} deep`);
+    return '';
+  }
+  x.depth = (x.depth ?? 0) + 1;
+  const out = expandNodes(nodes, scopes, stack, piece, x);
+  x.depth--;
+  return out;
+}
+
+function expandNodes(nodes: Node[], scopes: Scope[], stack: string[], piece: string, x: Expansion): string {
   let out = '';
-  const add = (text: string): void => {
-    x.budget -= text.length;
-    out += text;
+  /** Takes from what the page may still cost. False once nothing is left. */
+  const spend = (cost: number): boolean => {
+    x.budget -= cost;
+    if (x.budget >= 0) return true;
+    if (!x.over) x.problem(piece, 0, 'pieces/too-many', `one page of it has more than ${PAGE_BUDGET} characters`);
+    x.over = true;
+    return false;
   };
 
   for (const n of nodes) {
-    x.budget -= 1;
-    if (x.budget < 0) {
-      x.problem(piece, 0, 'pieces/too-many', `one page of it has more than ${PAGE_BUDGET} characters`);
-      return out;
-    }
-    if (n.kind === 'text') add(n.text);
-    else if (n.kind === 'value') {
+    if (!spend(1)) return out;
+    if (n.kind === 'text') {
+      if (!spend(n.text.length)) return out;
+      out += n.text;
+    } else if (n.kind === 'value') {
       const v = lookup(n.path, scopes, x.read);
       if (v === undefined || v === null) {
         if (!n.optional) x.problem(piece, n.offset, 'pieces/missing-word', `nothing is called {{${n.path}}}; ${stack.length > 1 ? `a part sees only the content and what its <piece> tag gives it, so give it ${n.path}="…"` : 'add it to content.json'}, or write {{${n.path}?}} if it may be missing`);
@@ -268,15 +346,20 @@ function expand(nodes: Node[], scopes: Scope[], stack: string[], x: Expansion): 
       } else {
         // A name that is missing here is reported once, where the content is checked.
         const text = fillText(String(v), x.content, () => undefined, x.read);
+        if (!spend(text.length)) return out;
         // Content may hold simple markup such as <b>; in an attribute only its text makes sense.
-        add(n.inTag ? escapeHtml(decodeEntities(text.replace(/<[^>]*>/g, ''))) : text);
+        out += n.inTag ? escapeHtml(decodeEntities(withoutTags(text))) : text;
       }
     } else if (n.kind === 'each') {
       const list = lookup(n.list, scopes, x.read);
       if (Array.isArray(list)) {
-        for (const item of list) out += expand(n.body, [isRecord(item) ? { ...item, '.': item } : { '.': item }, ...scopes], stack, x);
+        for (const item of list) {
+          if (!spend(1 + (scopes.length >> 3))) return out;
+          out += expand(n.body, isRecord(item) ? [{ '.': item }, item, ...scopes] : [{ '.': item }, ...scopes], stack, x);
+        }
       } else x.problem(piece, n.offset, 'pieces/missing-word', list === undefined ? `nothing is called ${n.list}` : `${n.list} is not a list`);
     } else if (n.kind === 'only') {
+      if (!spend(n.rules.reduce((sum, r) => sum + r.allowed.length, 0))) return out;
       const shown = n.rules.every((r) => {
         if (r.name !== 'has') return r.allowed.includes((r.name === 'state' ? x.state : x.versions[r.name]) ?? '');
         const v = lookup(r.allowed.join(' '), scopes, x.read);
@@ -291,6 +374,7 @@ function expand(nodes: Node[], scopes: Scope[], stack: string[], x: Expansion): 
         x.problem(piece, n.offset, 'pieces/unknown-piece', `there is no piece called "${n.name}"`);
         continue;
       }
+      if (!spend(n.passed.length + stack.length)) return out;
       x.used(n.name);
       const own: Scope = { inside: expand(n.body, scopes, stack, x) };
       for (const p of n.passed) {

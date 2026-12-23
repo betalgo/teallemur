@@ -3,13 +3,15 @@
 // steps stand under each other, each with the ways that lead on.
 
 import type { ProjectData, ProjectMap, ProjectPage } from '../model.ts';
-import { h, icon, px } from './dom.ts';
+import { debounce, h, icon, media, px } from './dom.ts';
 import { mapLines, roundedPath, type MapStep, type Point } from './map-lines.ts';
 import { mapLinks, pageFor, readStep, stepName, type Versions } from './places.ts';
 
 /** Pages on a map: wide ones this wide, tall ones this tall, so both can be recognised. */
 const PAGE = { width: 250, height: 320 };
 const NAME = 26;
+/** Below this the steps stand under each other and no lines are drawn. */
+const PHONE = '(max-width: 767px)';
 /** Room between rows for a line, its words and the next row's names. */
 const ROW_GAP = 96;
 const COLUMN_GAP = { least: 110, most: 190 };
@@ -46,7 +48,7 @@ export function storyMap(data: ProjectData, map: ProjectMap, versions: Versions,
     const state = s.page.state === 'normal' ? null : piece?.states.find((x) => x.id === s.page.state)?.name;
     const words = h('span', { class: 'dv-map__name' }, piece?.name ?? s.step, state ? h('span', { class: 'tag', text: state }) : null);
     const frame = h('iframe', { class: 'dv-iframe', attrs: { src: s.page.path, width: s.page.width, height: s.page.height, tabindex: -1, 'aria-hidden': 'true', title: '' } });
-    frame.addEventListener('load', () => draw());
+    frame.addEventListener('load', () => redraw());
     const scale = s.size.w / s.page.width;
     const view = h('div', { class: 'dv-view', style: { width: px(s.page.width), height: px(s.page.height), '--dv-scale': String(scale) } }, frame);
     const shot = h('div', { class: 'frame__shot dv-shot', style: { 'aspect-ratio': `${s.page.width} / ${s.page.height}` } }, view);
@@ -78,8 +80,14 @@ export function storyMap(data: ProjectData, map: ProjectMap, versions: Versions,
       }
     });
 
+  // Pages arrive one by one, and each may show where a button is; the lines are laid once they have.
+  const redraw = debounce(() => draw(), 120);
+  const narrow = media(PHONE);
+  narrow.addEventListener('change', () => draw());
+  let laid = '';
+
   function draw(): void {
-    if (!open || steps.length === 0) return;
+    if (!open || steps.length === 0 || narrow.matches) return;
     const wide = Math.max(...presses.map((p) => p?.offsetWidth ?? 0));
     const gap = Math.min(COLUMN_GAP.most, Math.max(COLUMN_GAP.least, wide + 40));
     const cell = { w: Math.max(...steps.map((s) => s.size.w)), h: Math.max(...steps.map((s) => s.size.h)) };
@@ -91,10 +99,11 @@ export function storyMap(data: ProjectData, map: ProjectMap, versions: Versions,
       step?.style.setProperty('--y', px(y));
       boxes.set(s.step, { name: { x, y, w: names.get(s.step)?.offsetWidth || s.size.w, h: NAME - 4 }, page: { x, y: y + NAME, ...s.size } });
     }
-    const lines = mapLines(
-      boxes,
-      links.map((l, i) => ({ from: l.from, to: l.to, press: buttonAt(l.from, l.to), words: presses[i] ? { w: presses[i]?.offsetWidth ?? 0, h: presses[i]?.offsetHeight ?? 0 } : null })),
-    );
+    const wanted = links.map((l, i) => ({ from: l.from, to: l.to, press: buttonAt(l.from, l.to), words: presses[i] ? { w: presses[i]?.offsetWidth ?? 0, h: presses[i]?.offsetHeight ?? 0 } : null }));
+    const now = JSON.stringify([[...boxes], wanted]);
+    if (now === laid) return;
+    laid = now;
+    const lines = mapLines(boxes, wanted);
 
     const corners = lines.flatMap((l) => l.points);
     const width = Math.max(...[...boxes.values()].map((b) => b.page.x + b.page.w), ...corners.map((p) => p.x + 8));

@@ -124,6 +124,52 @@ describe('what an update changes', () => {
     assert.deepEqual(compare(cafe({ 'style.css': `${css}\n.roomy { padding: 40px; }\n` }), cafe({ 'style.css': `${css}\n.roomy { padding: 40px; }\n` }, dress)).changes.map((c) => c.text), [`“${NAMES.home}” has changed`]);
   });
 
+  test('what a style says in other ways than its values is told too', () => {
+    const css = readFileSync(join(PIECES, 'style.css'), 'utf8');
+    const between = (a: string, b: string): string[] => compare(cafe({ 'style.css': css + a }), cafe({ 'style.css': css + b })).changes.map((c) => c.text);
+    const shared = 'The style everything shares has changed';
+    assert.deepEqual(between('h1 { margin: 1px; }', 'h1 { margin: 1px !important; }'), [shared]);
+    assert.deepEqual(between('h1 { margin: 1px; }\n[data-state] { margin: 2px; }\nh1 { margin: 3px; }', '[data-state] { margin: 2px; }\nh1 { margin: 3px; }\nh1 { margin: 1px; }'), [shared]);
+    // Moved, but nothing it says is said by a rule it changed places with.
+    assert.deepEqual(between('h1 { margin: 1px; }\nh2 { color: inherit; }', 'h2 { color: inherit; }\nh1 { margin: 1px; }'), []);
+    assert.deepEqual(between('@property --x { syntax: "<length>"; inherits: true; initial-value: 0px; }', '@property --x { syntax: "<length>"; inherits: true; initial-value: 9px; }'), [shared]);
+    assert.deepEqual(between('h1 { @media (min-width: 1px) { margin: 1px; } }', 'h1 { @media (min-width: 1px) { margin: 2px; } }'), [shared]);
+  });
+
+  test('an animation is told where it is played', () => {
+    const css = (to: string): Files => ({ 'style.css': `${readFileSync(join(PIECES, 'style.css'), 'utf8')}@keyframes turn { from { left: 0; } to { left: ${to}; } }\n[data-piece="poster"] h1 { animation: 2s turn; }` });
+    assert.deepEqual(told(compare(cafe(css('1px')), cafe(css('2px'))).changes).map(([, on]) => on), [['poster:normal']]);
+  });
+
+  test('a class that goes with its rule is told, though the words stay the same', () => {
+    const style = `${readFileSync(join(PIECES, 'style.css'), 'utf8')}`;
+    const roomy = (d: PiecesJson): void => void ((d.pieces['home'] as { class?: string }).class += ' roomy');
+    assert.deepEqual(compare(cafe({ 'style.css': `${style}.roomy { margin: 9px; }` }, roomy), cafe()).changes.map((c) => c.text), ['The style everything shares has changed']);
+  });
+
+  test('where a design is shown in use, and what it hands out, are told', () => {
+    const own = (more: object) => (d: PiecesJson): void => void Object.assign(d.pieces['poster'] ?? {}, { size: [1080, 1350] }, more);
+    const files = { 'design-system/assets/a.png': 'a' };
+    assert.deepEqual(compare(cafe(files, own({})), cafe(files, own({ frame: 'linkedin-feed-post', download: 'design-system/assets/a.png' }))).changes.map((c) => [c.text, c.was, c.now]), [
+      ['Where “Window poster” is shown in use has changed', null, 'linkedin-feed-post'],
+      ['The files to download for “Window poster” have changed', null, 'design-system/assets/a.png'],
+    ]);
+  });
+
+  test('a section with another name is one line, not one for each design in it', () => {
+    const { changes } = compare(cafe(), cafe({}, (d) => void (d.groups = Object.fromEntries(Object.entries(d.groups).map(([g, title]) => [g, g === 'pages' ? 'Screens' : title])))));
+    assert.deepEqual(changes.map((c) => [c.kind, c.now]), [['Details', 'Screens']]);
+  });
+
+  test('a version the project no longer has is gone once, and what is left is compared with its first option', () => {
+    const files = { 'content.es.json': null, ...edited('content.json', '"title": "Your orders"', '"title": "What you ordered"') };
+    const { changes } = compare(cafe(), cafe(files, (d) => {
+      delete d.versions?.['language'];
+      for (const p of Object.values(d.pieces)) delete p.only?.['language'];
+    }));
+    assert.deepEqual(changes.map((c) => c.text), ['The language “Español” is gone', '“Your orders” is now “What you ordered”']);
+  });
+
   test('a number is told by its name', () => {
     const { changes } = compare(cafe(), cafe(edited('content.json', '"price": "2.80"', '"price": "2.50"')));
     assert.equal(changes[0]?.text, 'The price of “Cinnamon bun” is now 2.50, was 2.80');
@@ -239,6 +285,12 @@ describe('what an update changes', () => {
     for (const page of b?.pages ?? []) {
       if (a?.pages.find((p) => p.path === page.path)?.html !== page.html) assert.ok(told.has(page.path), page.path);
     }
+  });
+
+  test('a language without spaces is cut where the characters part', () => {
+    const [x, y] = aroundTheChange(`${'あ'.repeat(60)}前`, `${'あ'.repeat(60)}後`);
+    assert.notEqual(x, y);
+    assert.ok(x.length < 20);
   });
 
   test('long sentences are cut down to where they part', () => {

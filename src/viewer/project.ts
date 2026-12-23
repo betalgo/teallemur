@@ -48,12 +48,18 @@ class ProjectViewer {
     this.data = data;
     this.whole = data;
     this.app = app;
+    const changes = data.update?.changes ?? [];
+    for (const c of changes) if (c.placesOf !== undefined) c.places = changes[c.placesOf]?.places ?? [];
   }
 
   start(): void {
     this.app.classList.add('dv-project');
-    window.addEventListener('hashchange', () => this.render());
-    window.addEventListener('popstate', () => this.render());
+    // Going to an address sends both, one after the other; the second finds the page already there.
+    const moved = (): void => {
+      if (window.location.hash !== this.hash) this.render();
+    };
+    window.addEventListener('hashchange', moved);
+    window.addEventListener('popstate', moved);
     document.addEventListener('keydown', this.onKey);
     this.render();
   }
@@ -142,8 +148,10 @@ class ProjectViewer {
     if (next && next !== main) next.scrollTop = this.scrolled.get(hash) ?? 0;
     // Keeps the keyboard where it was; on another page it starts at the page.
     const again = key ? [...this.app.querySelectorAll<HTMLElement>('[data-key]')].find((el) => el.dataset.key === key) : undefined;
-    if (again) again.focus({ focusVisible: usingKeyboard() } as FocusOptions);
-    else if (!sameView && main) next?.focus({ preventScroll: true });
+    const lost = active !== null && active !== document.body && !this.app.contains(active);
+    if (again && !again.hasAttribute('disabled')) again.focus({ focusVisible: usingKeyboard() } as FocusOptions);
+    else if (again && key?.startsWith('walk:')) this.app.querySelector<HTMLElement>('[data-key="walk:play"]')?.focus({ focusVisible: usingKeyboard() } as FocusOptions);
+    else if ((!sameView && main) || lost) next?.focus({ preventScroll: true });
   }
 
   /** Puts a view's bars and main part on the page, dropping what the last one was loading. */
@@ -154,7 +162,8 @@ class ProjectViewer {
 
   private newLoader(): FrameLoader {
     this.loader?.clear();
-    this.loader = new FrameLoader(null, '300px');
+    // Every picture here is one someone looks at, however narrow it is on a phone.
+    this.loader = new FrameLoader(null, '300px', 1);
     return this.loader;
   }
 
@@ -163,9 +172,11 @@ class ProjectViewer {
   private bar(start: HTMLElement, main: HTMLElement | null, ...end: (HTMLElement | null)[]): HTMLElement {
     const framed = this.whole.framed === true;
     const sides = this.sideMenu();
+    // On phones two menus leave no room for the way back; they get a row of their own.
+    const menus = [...end, sides].filter((e) => e?.classList.contains('size-menu')).length;
     return h(
       'header',
-      { class: `top-bar${main ? ' top-bar--centered top-bar--board' : ''}${framed ? ' top-bar--in-app' : ''}` },
+      { class: `top-bar${main ? ' top-bar--centered top-bar--board' : ''}${framed ? ' top-bar--in-app' : ''}${menus > 1 ? ' dv-bar--menus' : ''}` },
       h('div', { class: 'top-bar__start' }, framed ? null : h('a', { class: 'dv-home', attrs: { href: '#/', 'aria-label': this.data.product.name } }, lockup(true)), start),
       main ? h('div', { class: 'top-bar__center' }, main) : h('span', { class: 'top-bar__spacer' }),
       h('div', { class: 'top-bar__end' }, ...end, sides),
@@ -194,9 +205,9 @@ class ProjectViewer {
     steps.forEach((s, i) => {
       // On phones only the way back to the project fits beside the name.
       const extra = i > 0 ? ' desktop-only' : '';
-      nav.append(h('a', { class: extra.trim(), text: s.text, attrs: { href: s.href } }), h('span', { class: `crumb__sep${extra}`, text: '/', attrs: { 'aria-hidden': 'true' } }));
+      nav.append(h('a', { class: extra.trim(), text: s.text, attrs: { href: s.href, dir: 'auto' } }), h('span', { class: `crumb__sep${extra}`, text: '/', attrs: { 'aria-hidden': 'true' } }));
     });
-    nav.append(h('b', { text: here }));
+    nav.append(h('b', { text: here, attrs: { dir: 'auto' } }));
     return nav;
   }
 
@@ -247,6 +258,8 @@ class ProjectViewer {
 
     const wall = h('main', { class: 'dv-wall', attrs: { tabindex: -1 } });
     const fill = (): void => {
+      // A search still waiting when someone leaves the page has nowhere to show.
+      if (!this.app.contains(wall)) return;
       const loader = this.newLoader();
       const found = search(this.data, this.query);
       const searching = this.query.trim() !== '';
@@ -377,7 +390,8 @@ class ProjectViewer {
   }
 
   /** The section's designs side by side, as many as fit. A design too wide for the door shows in another version; one alone brings its other versions. */
-  private doorPicture(pieces: ProjectPiece[], room: number, loader: FrameLoader): HTMLElement {
+  private doorPicture(pieces: ProjectPiece[], most: number, loader: FrameLoader): HTMLElement {
+    const room = roomOf(most);
     const main = this.data.versions[0];
     const pages = pieces.map((p) => pageFor(this.data, p.id, 'normal', this.versions));
     const others = main ? main.options.flatMap((o) => pieces.map((p) => pageFor(this.data, p.id, 'normal', { ...this.versions, [main.id]: o.id }))) : [];
@@ -407,7 +421,8 @@ class ProjectViewer {
   }
 
   /** A story's first pages in a row, joined by lines, as many as can still be recognised. */
-  private storyRow(map: ProjectMap, room: number, loader: FrameLoader): HTMLElement {
+  private storyRow(map: ProjectMap, most: number, loader: FrameLoader): HTMLElement {
+    const room = roomOf(most);
     const steps = map.plays[0]?.steps ?? [...map.at].sort((a, b) => a.column - b.column || a.row - b.row).map((a) => a.step);
     const pages = steps.flatMap((step) => {
       const at = readStep(this.data, step);
@@ -418,12 +433,14 @@ class ProjectViewer {
     let shown = pages.length;
     const height = (): number => Math.min(DOOR_HEIGHT, (room - joined * (shown - 1)) / pages.slice(0, shown).reduce((sum, p) => sum + p.width / p.height, 0));
     while (shown > 1 && height() < 64) shown--;
+    const together = pages.slice(0, shown).reduce((sum, p) => sum + p.width / p.height, 0);
     return h(
       'div',
       { class: 'door__picture dv-story-row' },
       ...pages.slice(0, shown).map((page) => {
         const shot = this.shot(page, loader);
-        shot.style.width = `${Math.round((((page.width / page.height) * height()) / room) * 1000) / 10}%`;
+        const ratio = page.width / page.height;
+        shot.style.width = `min(${Math.round(ratio * DOOR_HEIGHT)}px, (100% - ${joined * (shown - 1)}px) * ${Math.round((ratio / together) * 1000) / 1000})`;
         return shot;
       }),
     );
@@ -605,8 +622,12 @@ class ProjectViewer {
     const list = update.changes.map((c, i) => {
       const pick = h('button', { class: 'pick', attrs: { type: 'button', 'aria-pressed': String(i === at), 'data-key': `change:${i}` } }, h('span', { class: 'pick__name', text: c.text }), h('span', { class: 'pick__meta', text: [c.kind, this.on(this.changed(c))].filter(Boolean).join(' · ') }));
       pick.addEventListener('click', () => {
+        const list = this.app.querySelector('.dv-update__list')?.scrollTop ?? 0;
         window.history.replaceState(null, '', placeHash({ view: 'update', change: i }, this.versions));
         this.render();
+        // On phones what the change looks like stands under the list, on a laptop beside it.
+        if (media(PHONE).matches) this.app.querySelector('.dv-update__show')?.scrollIntoView({ block: 'start' });
+        else this.app.querySelector('.dv-update__list')?.scrollTo?.(0, list);
       });
       return h('li', null, pick);
     });
@@ -751,11 +772,12 @@ class ProjectViewer {
       document.title = `${piece.name} · ${this.data.product.name}`;
     } else {
       this.loader?.clear();
-      this.window = new DesignWindow((step) => {
-        const to = readStep(this.data, step);
+      this.window = new DesignWindow((steps) => {
+        const to = readStep(this.data, steps[0] ?? '');
         const now = this.place.view === 'design' ? this.place.walk : undefined;
-        // Pressing the button the story presses next stays in the story.
-        if (now && walkSteps(this.data, now)[now.step + 1] === step) this.walkTo(now, now.step + 1);
+        const next = now && walkSteps(this.data, now)[now.step + 1];
+        // Pressing the button the story presses next stays in the story, also where that button usually leads elsewhere.
+        if (now && next !== undefined && steps.includes(next)) this.walkTo(now, now.step + 1);
         else if (to) window.location.hash = this.designLink(to.piece, to.state);
       }, this.onKey);
       this.window.el.append(info);
@@ -848,7 +870,7 @@ class ProjectViewer {
     return h(
       'aside',
       { class: 'info', attrs: { 'aria-label': `About this ${piece.part ? 'part' : one}` } },
-      h('h1', { text: piece.name }),
+      h('h1', { text: piece.name, attrs: { dir: 'auto' } }),
       this.changesHere(piece.id),
       ...missing.map((v) => h('section', { class: 'info__part' }, h('p', { class: 'notice' }, h('span', { class: 'notice__text', text: `There is no ${name(v, this.versions[v.id])} version of this ${one}. This is ${name(v, page.versions[v.id])}.` })))),
       part('State', states),
@@ -867,6 +889,7 @@ class ProjectViewer {
 const ROOM: Record<DoorSize, number> = { third: 350, half: 560, wide: 780 };
 const DOOR_HEIGHT = 144;
 const DOOR_GAP = 14;
+const roomOf = (most: number): number => (media(PHONE).matches ? Math.min(most, window.innerWidth - 80) : most);
 
 /** Draws a ring around the places a page says these words. */
 function markWords(host: HTMLElement, doc: Document | null, text: string): void {
@@ -912,10 +935,10 @@ class DesignWindow {
   /** The step whose button is ringed, and the ring. */
   private ringed: string | null = null;
   private readonly mark = h('span', { class: 'press-ring', attrs: { hidden: true, 'aria-hidden': 'true' } });
-  private readonly go: (step: string) => void;
+  private readonly go: (steps: string[]) => void;
   private readonly onKey: (e: KeyboardEvent) => void;
 
-  constructor(go: (step: string) => void, onKey: (e: KeyboardEvent) => void) {
+  constructor(go: (steps: string[]) => void, onKey: (e: KeyboardEvent) => void) {
     this.go = go;
     this.onKey = onKey;
     this.shot.append(this.mark);
@@ -926,9 +949,12 @@ class DesignWindow {
   }
 
   close(): void {
+    this.stopReading();
     this.sizer?.disconnect();
     this.context?.loader.clear();
   }
+  private stopReading: () => void = () => undefined;
+  private readonly wired = new WeakSet<Document>();
 
   /** Shows a page; `ready` is called once it is there. */
   show(page: ProjectPage, name: string, ready: () => void): void {
@@ -955,7 +981,19 @@ class DesignWindow {
       this.fit();
       if (typing) frame.focus();
     };
+    // Its buttons work as soon as the page is read; pictures may take longer. No event tells the page around it.
+    const reading = setInterval(() => {
+      const doc = frame.contentDocument;
+      // Opened straight from a disk, a page can't be read at all.
+      if (doc && (!this.wire(frame) || doc.readyState === 'loading')) return;
+      clearInterval(reading);
+      if (!doc) return;
+      setTimeout(() => this.coming === frame && take(), 300);
+    }, 40);
+    this.stopReading();
+    this.stopReading = () => clearInterval(reading);
     frame.addEventListener('load', () => {
+      clearInterval(reading);
       this.wire(frame);
       if (this.coming === frame) take();
       if (this.frame !== frame) return;
@@ -1032,24 +1070,30 @@ class DesignWindow {
     this.placeRing();
   }
 
-  /** Makes the design's buttons work. A design opened straight from a disk can't be reached, and only shows. */
-  private wire(frame: HTMLIFrameElement): void {
+  /** Makes the design's buttons work; false while its page isn't there yet. A design opened straight from a disk can't be reached, and only shows. */
+  private wire(frame: HTMLIFrameElement): boolean {
     const doc = frame.contentDocument;
-    if (!doc?.documentElement) return;
+    // A new frame first holds an empty page of its own.
+    if (!doc?.documentElement || doc.URL === 'about:blank') return false;
+    if (this.wired.has(doc)) return true;
+    this.wired.add(doc);
     doc.addEventListener('keydown', this.onKey);
     doc.addEventListener('submit', (e) => e.preventDefault(), true);
-    doc.addEventListener(
-      'click',
-      (e) => {
-        const on = e.target as Element | null;
-        const step = on?.closest?.('[data-goes]:not([data-goes=""])')?.getAttribute('data-goes')?.trim().split(/\s+/)[0];
-        const address = on?.closest?.('a[href]')?.getAttribute('href');
-        if (step || address !== undefined) e.preventDefault();
-        if (step) this.go(step);
-        else if (address && address.length > 1 && address.startsWith('#')) doc.getElementById(address.slice(1))?.scrollIntoView();
-      },
-      true,
-    );
+    doc.addEventListener('scroll', () => this.placeRing(), { capture: true, passive: true });
+    const press = (e: Event): void => {
+      const on = e.target as Element | null;
+      const leads = on?.closest?.('[data-goes]:not([data-goes=""])');
+      const link = on?.closest?.('a, area');
+      // A link in a drawing may still be written the old way.
+      const address = link?.getAttribute('href') ?? link?.getAttribute('xlink:href');
+      if (leads || typeof address === 'string') e.preventDefault();
+      if (e.type !== 'click') return;
+      if (leads) this.go(goesTo(leads));
+      else if (address && address.length > 1 && address.startsWith('#')) doc.getElementById(address.slice(1))?.scrollIntoView();
+    };
+    doc.addEventListener('click', press, true);
+    doc.addEventListener('auxclick', press, true);
     doc.head?.append(Object.assign(doc.createElement('style'), { textContent: '[data-goes]:not([data-goes=""]) { cursor: pointer; }' }));
+    return true;
   }
 }

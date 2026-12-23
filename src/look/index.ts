@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { UsageError } from '../build/index.ts';
 import { readPages } from '../build/pages.ts';
 import { checkRepo } from '../check/index.ts';
 import { copyFile, isFile } from '../files.ts';
@@ -51,12 +52,23 @@ const TABS = 4;
 export async function look(options: LookOptions, browserPath: string): Promise<LookResult> {
   const repo = resolve(options.repo);
   const out = resolve(options.out);
+  if (options.compare !== undefined && resolve(options.compare) === out) throw new UsageError('--compare and --out name the same folder; the new pictures would replace the older ones before they are compared');
   const { findings, project, loaded, files } = checkRepo(repo);
   const result: LookResult = { findings, pictures: [], problems: [], long: [], compared: [] };
   if (findings.length > 0) return result;
 
   const site = mkdtempSync(join(tmpdir(), `${COMMAND}-pages-`));
   let browser: Browser | null = null;
+  // Stopped from outside, it still takes its browser and folders with it.
+  const stopped = (): void => {
+    void (async () => {
+      await browser?.close();
+      removeTemporary(site);
+      process.exit(130);
+    })();
+  };
+  const signals = ['SIGINT', 'SIGTERM'] as const;
+  for (const s of signals) process.once(s, stopped);
   try {
     let shots: Shot[];
     if (project) {
@@ -72,6 +84,7 @@ export async function look(options: LookOptions, browserPath: string): Promise<L
       });
     }
 
+    if (shots.length === 0) throw new UsageError(options.only ? `--only names no design of this repo: ${options.only.join(', ')}` : 'there is no design to take a picture of');
     mkdirSync(out, { recursive: true });
     browser = await Browser.open(browserPath);
     const open = browser;
@@ -105,6 +118,7 @@ export async function look(options: LookOptions, browserPath: string): Promise<L
     }
     return result;
   } finally {
+    for (const s of signals) process.removeListener(s, stopped);
     await browser?.close();
     removeTemporary(site);
   }

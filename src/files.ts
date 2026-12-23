@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, type Stats } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 /** Directories never read, checked or copied. */
@@ -52,6 +52,33 @@ export function isFile(p: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether a repo has this file, by its repo-relative path. A link, or a file in
+ * a linked folder, isn't one: it could be any file of the machine that builds.
+ */
+export function isRepoFile(root: string, path: string): boolean {
+  return repoEntry(root, path)?.isFile() ?? false;
+}
+
+/** The same for a folder. */
+export function isRepoDir(root: string, path: string): boolean {
+  return repoEntry(root, path)?.isDirectory() ?? false;
+}
+
+function repoEntry(root: string, path: string): Stats | null {
+  const steps = path.split('/');
+  if (steps.some((s) => s === '' || s === '.' || s === '..' || s.includes('\\'))) return null;
+  let at = root;
+  let found: Stats | undefined;
+  for (const step of steps) {
+    if (found && !found.isDirectory()) return null;
+    at = join(at, step);
+    found = lstatSync(at, { throwIfNoEntry: false });
+    if (!found) return null;
+  }
+  return found ?? null;
 }
 
 export function readText(p: string): string {

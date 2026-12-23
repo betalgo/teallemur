@@ -39,7 +39,7 @@ A repo [written as pieces](../skills/teallemur/pieces.md) keeps the
 | `pieces/missing-size` | A piece has no size for one of its versions, and the project has none for it. |
 | `pieces/missing-file` | A piece has no file, a file in `styles` doesn't exist, or a design shows a picture that isn't in `assets/` or `design-system/`. |
 | `pieces/unlisted-file` | A file under `pieces/` belongs to no piece in `design.json`. |
-| `pieces/too-many` | The project would expand to more than 2,000 pages, or one page is longer than 10 million characters. |
+| `pieces/too-many` | The project would expand to more than 2,000 pages, one page is longer than 10 million characters, or all pages together are longer than 150 million. |
 | `connections/unknown-step` | A button, a connection, a map or a walk names a design or a state that doesn't exist, or a walk leaves its map. |
 | `connections/same-place` | Two steps of a map are less than one column and one row apart. |
 | `connections/nothing-leads` | A walk goes from one step to the next, but no button or connection leads there. |

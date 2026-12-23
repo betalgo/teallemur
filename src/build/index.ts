@@ -2,9 +2,10 @@
 // is given, under <out>/<slug>/.
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { checkRepo } from '../check/index.ts';
-import { copyFile, isFile, readText, walk } from '../files.ts';
+import { KEBAB } from '../check/text.ts';
+import { copyFile, isRepoFile, readText, walk } from '../files.ts';
 import { assetFiles } from '../images.ts';
 import { COPIED_DIRS, SCREEN_PATH, TOKENS_CSS, isHtml } from '../layout.ts';
 import { GENERATOR, MANIFEST_FILE } from '../manifest.ts';
@@ -110,7 +111,7 @@ export function buildProduct(options: BuildOptions): BuildResult {
 
   const { pages, archive } = readPages(repo, files, design);
   const archiveFiles = files.filter((p) => p.startsWith('archive/') && !isHtml(p));
-  const read = (p: string): string | null => (isFile(join(repo, p)) ? readText(join(repo, p)) : null);
+  const read = (p: string): string | null => (isRepoFile(repo, p) ? readText(join(repo, p)) : null);
   const product = { name: design.name, slug: design.slug };
   // Pages written next to the board link back to it: in a preview, the full board under board/.
   const boardHref = base === undefined ? '../' : `../${BOARD_DIR}/`;
@@ -197,6 +198,8 @@ export function buildProduct(options: BuildOptions): BuildResult {
 /** Empties and returns <out>/<slug>, refusing to touch the repos being read. */
 function productDir(out: string, slug: string, protect: (string | undefined)[]): string {
   const dir = resolve(out, slug);
+  // The folder is emptied below, so it has to be one that is named after the product and in <out>.
+  if (!KEBAB.test(slug) || dirname(dir) !== resolve(out)) throw new UsageError(`refusing to write "${slug}": it is not a folder name`);
   for (const p of protect) {
     if (p === undefined) continue;
     const r = resolve(p);

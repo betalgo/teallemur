@@ -5,7 +5,7 @@
 //   #/                                  the project
 //   #/group/pages?device=phone          a section
 //   #/sign-in:wrong?device=phone        a design, in a state
-//   #/maps                              the project's stories
+//   #/maps/                             the project's stories
 //   #/map/start?device=phone            one of them
 //   #/sign-in?device=phone&play=start.0.1   the second page of its first walk
 //   #/post?site=linkedin&on=phone       an image as the site it is for shows it on a phone
@@ -46,7 +46,7 @@ export function placeHash(place: Place, versions: Versions, now = false): string
   if (place.view === 'project') return now ? '#/?now=1' : '#/';
   const walk = place.view === 'design' ? place.walk : undefined;
   const params = new URLSearchParams({ ...versions, ...(walk ? { play: `${walk.map}.${walk.play}.${walk.step}` } : {}), ...(place.view === 'design' && place.on ? { on: place.on } : {}), ...(now && place.view !== 'update' ? { now: '1' } : {}) }).toString();
-  const at = place.view === 'update' ? `update/${place.change + 1}` : place.view === 'group' ? `group/${place.group}` : place.view === 'map' ? `map/${place.map}` : place.view === 'maps' ? 'maps' : stepOf(place);
+  const at = place.view === 'update' ? `update/${place.change + 1}` : place.view === 'group' ? `group/${place.group}` : place.view === 'map' ? `map/${place.map}` : place.view === 'maps' ? 'maps/' : stepOf(place);
   return `#/${at}${params ? `?${params}` : ''}`;
 }
 
@@ -57,10 +57,11 @@ export function readPlace(data: ProjectData, hash: string): { place: Place; vers
   const versions = versionsOf(data, Object.fromEntries(params));
   const at = m?.[1] ?? '';
   const change = /^update\/(\d+)$/.exec(at)?.[1];
-  if (data.update && (change !== undefined || at === 'update' || hash === '' || hash === '#')) {
+  if (data.update && (change !== undefined || (at === 'update' && !readStep(data, at)) || hash === '' || hash === '#')) {
     return { place: { view: 'update', change: Math.min(Math.max(1, Number(change ?? 1)), Math.max(1, data.update.changes.length)) - 1 }, versions };
   }
-  if (at === 'maps' && data.maps.length > 0) return { place: { view: 'maps' }, versions };
+  // A design may be called maps; its address has no slash.
+  if ((at === 'maps/' || (at === 'maps' && !readStep(data, at))) && data.maps.length > 0) return { place: { view: 'maps' }, versions };
   const map = /^map\/(.+)$/.exec(at)?.[1];
   if (map !== undefined && data.maps.some((x) => x.id === map)) return { place: { view: 'map', map }, versions };
   const group = /^group\/(.+)$/.exec(at)?.[1];

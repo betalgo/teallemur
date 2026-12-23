@@ -270,6 +270,8 @@ export interface ProjectChange {
   kind: string;
   /** Each page it shows on, before and after; null where there is none. */
   places: { before: string | null; after: string | null }[];
+  /** In a built page, for places written out before: the change that has them. `places` is then empty. */
+  placesOf?: number;
   /** Two values to read next to each other, when the change is not one to look at. */
   was?: string | null;
   now?: string | null;

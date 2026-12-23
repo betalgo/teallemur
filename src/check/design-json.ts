@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import schema from '../../schema/design.schema.json' with { type: 'json' };
-import { isFile, readText } from '../files.ts';
+import { isRepoFile, readText } from '../files.ts';
 import type { DesignJson, Finding } from '../model.ts';
 import { JsonSyntaxError, lineForPointer, parseJson, type ParsedJson } from './json.ts';
 import { validate } from './schema.ts';
@@ -21,7 +21,7 @@ export interface LoadedDesign {
 
 export function loadDesignJson(root: string): LoadedDesign {
   const file = join(root, DESIGN_JSON);
-  if (!isFile(file)) {
+  if (!isRepoFile(root, DESIGN_JSON)) {
     return {
       design: null,
       slug: null,

@@ -109,12 +109,12 @@ function check(schema: Schema, v: unknown, ptr: string, errors: SchemaError[]): 
     const props = (schema.properties ?? {}) as Record<string, unknown>;
     if (Array.isArray(schema.required)) {
       for (const key of schema.required as string[]) {
-        if (!(key in obj)) err(`must have property "${key}"`);
+        if (!Object.hasOwn(obj, key)) err(`must have property "${key}"`);
       }
     }
     for (const [key, child] of Object.entries(obj)) {
       const at = `${ptr}/${escapePointer(key)}`;
-      if (key in props) {
+      if (Object.hasOwn(props, key)) {
         check(asSchema(props[key]), child, at, errors);
       } else if (schema.additionalProperties === false) {
         err(`property "${key}" is not allowed`, at);

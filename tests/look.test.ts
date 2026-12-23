@@ -31,6 +31,18 @@ describe('finding a browser', () => {
   });
 });
 
+test('older pictures are never replaced before they are compared, and a name nothing has is said', () => {
+  if (findBrowser() === null) return;
+  const out = tempDir();
+  writeFileSync(join(out, 'poster--normal--desktop--en.png'), 'older');
+  const same = runCli(['look', PIECES, '--out', out, '--compare', out]);
+  assert.equal(same.status, 2);
+  assert.equal(readFileSync(join(out, 'poster--normal--desktop--en.png'), 'utf8'), 'older');
+  const none = runCli(['look', PIECES, '--out', out, '--only', 'postr']);
+  assert.equal(none.status, 2);
+  assert.match(none.stderr, /postr/);
+});
+
 test('a repo that fails the check gets its problems, not pictures', () => {
   const repo = copyPass(PIECES);
   writeFileSync(join(repo, 'pieces/poster.html'), '<h1>{{nothing}}</h1>\n');

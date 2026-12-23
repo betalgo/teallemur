@@ -1,7 +1,7 @@
 // `check`: validates a design repo against the design repo standard.
 
 import { join } from 'node:path';
-import { compare, isFile, listDir, readText, walk } from '../files.ts';
+import { compare, isRepoFile, listDir, readText, walk } from '../files.ts';
 import {
   ASSET_PATH,
   COMPONENT_PAGE_PATH,
@@ -131,7 +131,7 @@ function checkExplorations(root: string, files: string[], report: Report): void 
   for (const e of listDir(join(root, 'explorations'))) {
     if (!e.dir) continue;
     const rel = `explorations/${e.name}`;
-    if (!isFile(join(root, rel, 'README.md'))) {
+    if (!isRepoFile(root, `${rel}/README.md`)) {
       report(rel, 1, 'explorations/missing-readme', 'exploration has no README.md');
     }
     for (const sub of listDir(join(root, rel))) {

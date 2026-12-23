@@ -10,11 +10,11 @@ import { BASE_DIR, writeOverview } from '../build/index.ts';
 import { changeName } from '../build/preview.ts';
 import { viewerPage } from '../build/shell.ts';
 import type { CheckResult } from '../check/index.ts';
-import { compare, copyFile, isFile, readText } from '../files.ts';
+import { compare, copyFile, isRepoFile, readText } from '../files.ts';
 import { assetFiles } from '../images.ts';
 import { TOKENS_CSS } from '../layout.ts';
 import { GENERATOR } from '../manifest.ts';
-import type { CommitInfo, Manifest, ProjectData, ProjectUpdate, Review } from '../model.ts';
+import type { CommitInfo, Manifest, ProjectChange, ProjectData, ProjectUpdate, Review } from '../model.ts';
 import { PRODUCT_NAME } from '../product.ts';
 import { compareProjects } from './changes.ts';
 import { asStep, isProjectFile, stateName, statesOf, type Project } from './project.ts';
@@ -35,7 +35,7 @@ export function writeProject(repo: string, dir: string, files: string[], project
   const { framed } = options;
   writePages(repo, dir, files, project);
   const product = { name: design.name, slug: design.slug };
-  const tokens = isFile(join(repo, TOKENS_CSS)) ? readText(join(repo, TOKENS_CSS)) : null;
+  const tokens = isRepoFile(repo, TOKENS_CSS) ? readText(join(repo, TOKENS_CSS)) : null;
   const overview = writeOverview(dir, tokens, { product, brand: [], components: [], commit, boardHref: '../', framed, project: true });
   const images = assetFiles(repo, files);
   if (images.length > 0) {
@@ -51,7 +51,7 @@ export function writeProject(repo: string, dir: string, files: string[], project
     ...(images.length > 0 ? { files: { href: `${FILES_DIR}/`, count: images.length, pictures: images.slice(0, DOOR_PICTURES).map((f) => f.path) } } : {}),
     ...(reviews.length > 0 ? { reviews } : {}),
     ...(framed ? { framed: true as const } : {}),
-    ...(update ? { update } : {}),
+    ...(update ? { update: { ...update, changes: placesOnce(update.changes) } } : {}),
   };
   const label = options.update?.label ?? null;
   writeFileSync(join(dir, 'index.html'), viewerPage(update ? `${label ?? design.name} · what changes` : design.name, data, ''));
@@ -86,6 +86,20 @@ export function writeProject(repo: string, dir: string, files: string[], project
         }
       : {}),
   };
+}
+
+/** Many changes show on the same pages, often on all of them; the viewer gets each list once. */
+function placesOnce(changes: ProjectChange[]): ProjectChange[] {
+  const first = new Map<string, number>();
+  return changes.map((c, i) => {
+    const key = JSON.stringify(c.places);
+    const at = first.get(key);
+    if (at === undefined || c.places.length < 2) {
+      first.set(key, at ?? i);
+      return c;
+    }
+    return { ...c, places: [], placesOf: at };
+  });
 }
 
 /** The project's pages and the files they load, under `dir`. */
@@ -133,7 +147,8 @@ function describeUpdate(repo: string, dir: string, files: string[], project: Pro
   const title = label?.includes(':') ? label.slice(label.indexOf(':') + 1).trim() : null;
   const about = { name, title: title || null, base: commit };
   if (!before.project) {
-    const note = before.loaded.pieces
+    // Its design.json may be too broken to say how the project is written; the new one is written as pieces.
+    const note = before.loaded.pieces || !before.loaded.design
       ? 'The project before this update has mistakes in it, so there is nothing to compare with. Look through the project to see it with the update.'
       : 'This update writes the project as pieces. It wasn’t written that way before, so there are no changes to list. Look through the project to see it as it is now.';
     return { ...about, changes: [], unseen: [], note, before: null };

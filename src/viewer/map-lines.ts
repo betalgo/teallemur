@@ -51,6 +51,8 @@ const SHARE_COST = 30;
 /** Per pixel over the page a line starts on. */
 const COVER_COST = 0.6;
 const SAME_END_COST = 160;
+/** How many comparisons a map may take, about a quarter of a second. Lines after that go straight to their page. */
+const WORK = 60_000_000;
 
 type Side = 'left' | 'right' | 'top' | 'bottom';
 interface Segment {
@@ -96,6 +98,7 @@ export function mapLines(steps: Map<string, MapStep>, links: MapLink[]): MapLine
   const drawn: { points: Point[]; words: Box | null }[] = [];
   const ends: Point[] = [];
   const out: MapLine[] = links.map(() => ({ points: [], words: null }));
+  const work = { left: WORK };
 
   // Short ways first: a long one has more freedom to go around them.
   const distance = (l: MapLink): number => {
@@ -111,7 +114,7 @@ export function mapLines(steps: Map<string, MapStep>, links: MapLink[]): MapLine
     if (!from || !to || from === to) continue;
     const p = from.page;
     const start = link.press ? { x: inside(link.press.x, p.x, p.w), y: inside(link.press.y, p.y, p.h) } : { x: p.x + p.w, y: p.y + p.h / 2 };
-    const points = way(start, from, to, all, drawn.flatMap((d) => segments(d.points)), drawn.flatMap((d) => (d.words ? [d.words] : [])), ends);
+    const points = work.left > 0 ? way(start, from, to, all, drawn.flatMap((d) => segments(d.points)), drawn.flatMap((d) => (d.words ? [d.words] : [])), ends, work) : straight(start, to.page);
     const end = points[points.length - 1];
     if (end) ends.push(end);
     out[i] = { points, words: null };
@@ -135,7 +138,7 @@ interface Goal extends Point {
 }
 
 /** The cheapest way from a point on one page to the edge of another. */
-function way(start: Point, from: MapStep, to: MapStep, all: MapStep[], lines: Segment[], words: Box[], ends: Point[]): Point[] {
+function way(start: Point, from: MapStep, to: MapStep, all: MapStep[], lines: Segment[], words: Box[], ends: Point[], work: { left: number }): Point[] {
   const goals: Goal[] = [];
   const t = to.page;
   for (const y of unique([inside(start.y, t.y, t.h, t.h * 0.15), t.y + t.h / 2, t.y + t.h * 0.3, t.y + t.h * 0.7])) {
@@ -157,6 +160,7 @@ function way(start: Point, from: MapStep, to: MapStep, all: MapStep[], lines: Se
     const key = Math.min(a, b) * 4 + (Math.abs(a - b) === 1 ? 0 : 1);
     const known = costs.get(key);
     if (known !== undefined) return known;
+    work.left -= walls.length + lines.length;
     const s = { a: at(a), b: at(b) };
     const length = Math.abs(s.a.x - s.b.x) + Math.abs(s.a.y - s.b.y);
     let cost = length;
@@ -170,24 +174,33 @@ function way(start: Point, from: MapStep, to: MapStep, all: MapStep[], lines: Se
     return cost;
   };
 
-  // Dijkstra over grid points and the direction a line arrives in: 0 → 1 ← 2 ↓ 3 ↑
+  // A* over grid points and the direction a line arrives in: 0 → 1 ← 2 ↓ 3 ↑. What is left is at least the way to the page.
+  const goalBox = grow(t, HEAD);
+  const ahead = (n: number): number => {
+    const p = at(n);
+    return Math.max(goalBox.x - p.x, 0, p.x - goalBox.x - goalBox.w) + Math.max(goalBox.y - p.y, 0, p.y - goalBox.y - goalBox.h);
+  };
   const size = xs.length * ys.length;
   const moves = [1, -1, xs.length, -xs.length];
   const wanted: Record<Side, number> = { left: 0, right: 1, top: 2, bottom: 3 };
   const goalAt = new Map(goals.map((g) => [index(g) * 4 + wanted[g.side], g]));
   const best = new Float64Array(size * 4).fill(Infinity);
   const before = new Int32Array(size * 4).fill(-1);
+  const done = new Uint8Array(size * 4);
   const queue = new Heap();
   const first = index(start);
   for (let d = 0; d < 4; d++) {
     best[first * 4 + d] = 0;
-    queue.add(first * 4 + d, 0);
+    queue.add(first * 4 + d, ahead(first));
   }
   let end = -1;
   let endCost = Infinity;
   for (let state = queue.take(); state !== undefined; state = queue.take()) {
     const cost = best[state] as number;
-    if (cost >= endCost) break;
+    const n = Math.floor(state / 4);
+    if (cost + ahead(n) >= endCost) break;
+    if (done[state]) continue;
+    done[state] = 1;
     const goal = goalAt.get(state);
     if (goal) {
       const near = ends.filter((e) => Math.abs(e.x - goal.x) + Math.abs(e.y - goal.y) < 14).length;
@@ -195,7 +208,6 @@ function way(start: Point, from: MapStep, to: MapStep, all: MapStep[], lines: Se
       const total = cost + near * SAME_END_COST + (goal.side === 'left' ? 0 : goal.side === 'right' ? 60 : 25);
       if (total < endCost) [end, endCost] = [state, total];
     }
-    const n = Math.floor(state / 4);
     const direction = state % 4;
     const column = n % xs.length;
     for (let d = 0; d < 4; d++) {
@@ -208,7 +220,7 @@ function way(start: Point, from: MapStep, to: MapStep, all: MapStep[], lines: Se
       if (total < (best[m * 4 + d] as number)) {
         best[m * 4 + d] = total;
         before[m * 4 + d] = state;
-        queue.add(m * 4 + d, total);
+        queue.add(m * 4 + d, total + ahead(m));
       }
     }
   }
@@ -221,6 +233,13 @@ function way(start: Point, from: MapStep, to: MapStep, all: MapStep[], lines: Se
     const [a, b] = [list[k - 1], list[k + 1]];
     return !a || !b || !((a.x === q.x && q.x === b.x) || (a.y === q.y && q.y === b.y));
   });
+}
+
+/** The plain way to a page: along, then up or down to its nearest edge. */
+function straight(start: Point, to: Box): Point[] {
+  const middle = { x: to.x + to.w / 2, y: to.y + to.h / 2 };
+  if (start.y > to.y && start.y < to.y + to.h) return [start, { x: start.x < middle.x ? to.x - HEAD : to.x + to.w + HEAD, y: start.y }];
+  return [start, { x: middle.x, y: start.y }, { x: middle.x, y: start.y < middle.y ? to.y - HEAD : to.y + to.h + HEAD }];
 }
 
 /** The first place along a line where the button's words touch nothing else. */

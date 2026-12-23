@@ -6,6 +6,8 @@ export interface Declaration {
   /** Lowercased property name (custom properties keep their case). */
   prop: string;
   value: string;
+  /** Written with !important, which `value` leaves out. */
+  important?: true;
   /** Offset of the first character of the value. */
   offset: number;
   /** Enclosing preludes, outermost first, for example ["@media (min-width: 40em)", ":root"]. */
@@ -58,9 +60,13 @@ export function scanCss(source: string, inline = false): ScannedCss {
     if (!/^-?-?[a-zA-Z_][\w-]*$/.test(name)) return;
     const valueRaw = raw.slice(colon + 1);
     const valueLead = valueRaw.length - valueRaw.trimStart().length;
+    const value = valueRaw.trim();
+    const bang = value.lastIndexOf('!');
+    const important = bang >= 0 && /^!\s*important$/i.test(value.slice(bang));
     declarations.push({
       prop: name.startsWith('--') ? name : name.toLowerCase(),
-      value: valueRaw.trim().replace(/\s*!important$/i, ''),
+      value: important ? value.slice(0, bang).trimEnd() : value,
+      ...(important ? { important } : {}),
       offset: segStart + colon + 1 + valueLead,
       context: stack.map((s) => s.prelude),
     });

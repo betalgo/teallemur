@@ -14,6 +14,9 @@ declare var process: {
   execPath: string;
   platform: string;
   cwd(): string;
+  exit(code: number): never;
+  once(signal: 'SIGINT' | 'SIGTERM', listener: () => void): void;
+  removeListener(signal: 'SIGINT' | 'SIGTERM', listener: () => void): void;
   stdout: { write(chunk: string): boolean };
   stderr: { write(chunk: string): boolean };
 };
@@ -41,7 +44,10 @@ declare module 'node:fs' {
   export function appendFileSync(path: string, data: string): void;
   export function readdirSync(path: string, options: { withFileTypes: true }): Dirent[];
   export function readdirSync(path: string): string[];
+  export function symlinkSync(target: string, path: string, type: 'file' | 'junction'): void;
   export function statSync(path: string): Stats;
+  /** The entry itself: a link is neither a file nor a directory. */
+  export function lstatSync(path: string, options: { throwIfNoEntry: false }): Stats | undefined;
   export function existsSync(path: string): boolean;
   export function mkdirSync(path: string, options?: { recursive?: boolean }): string | undefined;
   export function mkdtempSync(prefix: string): string;

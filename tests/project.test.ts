@@ -49,6 +49,16 @@ describe('places in a project', () => {
     assert.deepEqual(readPlace(data, '#/home?device=watch&language=es&x=1').versions, { device: 'desktop', language: 'es' });
   });
 
+  test('a design may be called what the viewer calls a page of its own', () => {
+    const data = built();
+    const [first] = data.pieces;
+    assert.ok(first);
+    const named = { ...data, pieces: [...data.pieces, { ...first, id: 'maps' }] };
+    assert.equal(readPlace(named, '#/maps').place.view, 'design');
+    assert.equal(readPlace(named, placeHash({ view: 'maps' }, {})).place.view, 'maps');
+    assert.equal(readPlace(data, '#/maps').place.view, 'maps');
+  });
+
   test('a walk counts only while its address names the page it is at', () => {
     const walk = (hash: string): unknown => (readPlace(data, hash).place as { walk?: unknown }).walk;
     assert.deepEqual(walk('#/home?play=start.0.3'), { map: 'start', play: 0, step: 3 });

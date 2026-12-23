@@ -14,13 +14,16 @@ interface Slot {
 
 export class FrameLoader {
   private readonly io: IntersectionObserver;
+  private readonly least: number;
   private readonly slots = new Map<Element, Slot>();
   private readonly near = new Set<Element>();
   private live: Slot[] = [];
   private pending = 0;
   private sizer: ResizeObserver | null = null;
 
-  constructor(root: Element | null, margin: string) {
+  /** A frame narrower than `least` on screen isn't worth drawing. */
+  constructor(root: Element | null, margin: string, least = MIN_ON_SCREEN_WIDTH) {
+    this.least = least;
     this.io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
@@ -93,7 +96,7 @@ export class FrameLoader {
     for (const el of this.near) {
       const slot = this.slots.get(el);
       if (!slot || slot.frame) continue;
-      if (slot.host.getBoundingClientRect().width < MIN_ON_SCREEN_WIDTH) continue;
+      if (slot.host.getBoundingClientRect().width < this.least) continue;
       slot.frame = slot.make();
       slot.host.prepend(slot.frame);
       this.live.push(slot);

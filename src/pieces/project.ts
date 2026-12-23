@@ -3,17 +3,18 @@
 
 import { join } from 'node:path';
 import schema from '../../schema/design-2.schema.json' with { type: 'json' };
-import { attrValue, parseHtml } from '../check/html.ts';
+import { attrValue, parseHtml, type Tag } from '../check/html.ts';
 import { JsonSyntaxError, escapePointer, lineForPointer, parseJson, type ParsedJson } from '../check/json.ts';
 import type { RuleId } from '../check/rules.ts';
 import { validate } from '../check/schema.ts';
 import { KEBAB, decodeEntities, escapeHtml, lineIndex } from '../check/text.ts';
-import { isFile, listDir, readText } from '../files.ts';
+import { isRepoDir, isRepoFile, listDir, readText } from '../files.ts';
 import { ASSET_PATH, COMPONENTS_CSS, TOKENS_CSS } from '../layout.ts';
 import { assetFile } from '../images.ts';
 import { TEMPLATES, mediaTemplate } from '../media/templates.ts';
 import type { AssetFile, Finding, Lead } from '../model.ts';
-import { PAGE_BUDGET, expandPiece, fillText, parseTemplate, walkNodes, type Scope, type Template, type Value } from './template.ts';
+import { elementEnds, withoutDrawings, withoutTags } from './markup.ts';
+import { PAGE_BUDGET, expandPiece, fillText, parseTemplate, walkNodes, type Expansion, type Scope, type Template, type Value } from './template.ts';
 
 export const PIECES_DIR = 'pieces';
 export const PAGES_DIR = 'pages';
@@ -27,6 +28,13 @@ export const NORMAL = 'normal';
 
 /** The most pages a project may expand to: well under the hosted build's limit on output files. */
 export const MAX_PAGES = 2000;
+
+/** What all pages may cost together, mostly their text: they are held in memory at once. */
+export const PROJECT_BUDGET = 150_000_000;
+/** What one name read and one button that leads somewhere take in memory, in characters. */
+const NAME_COST = 40;
+const LEAD_COST = 200;
+const LABEL_LENGTH = 200;
 
 type Size = [number, number];
 type Sizes = Size | Record<string, Size>;
@@ -128,7 +136,7 @@ export function stateName(p: PieceJson, state: string): string {
 
 /** The CSS files every page links, in order. */
 export function stylesOf(root: string, design: PiecesJson): string[] {
-  return design.styles ?? [TOKENS_CSS, COMPONENTS_CSS, STYLE_CSS].filter((f) => isFile(join(root, f)));
+  return design.styles ?? [TOKENS_CSS, COMPONENTS_CSS, STYLE_CSS].filter((f) => isRepoFile(root, f));
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -178,7 +186,7 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
   const states = new Set(pieces.flatMap(([, p]) => statesOf(p)));
   for (const [id] of pieces) {
     const path = pieceFile(id);
-    if (!isFile(join(root, path))) {
+    if (!isRepoFile(root, path)) {
       inDesign(`/pieces/${id}`, 'pieces/missing-file', `"${id}" has no file; write ${path}`);
       templates.set(id, { nodes: [], errors: [] });
       continue;
@@ -201,14 +209,14 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
       }
     }
   }
-  for (const e of listDir(join(root, PIECES_DIR))) {
+  for (const e of isRepoDir(root, PIECES_DIR) ? listDir(join(root, PIECES_DIR)) : []) {
     const id = /^(.+)\.html$/.exec(e.name)?.[1];
     if (e.dir || id === undefined || !Object.hasOwn(design.pieces, id)) {
       report(`${PIECES_DIR}/${e.name}`, 1, 'pieces/unlisted-file', e.dir || id === undefined ? 'pieces/ holds only <piece>.html files' : `"${id}" is not in design.json's pieces, so nobody will see it`);
     }
   }
   design.styles?.forEach((s, i) => {
-    if (!isProjectFile(s) || !isFile(join(root, s))) inDesign(`/styles/${i}`, 'pieces/missing-file', `${s} is not a CSS file at the top of the repo or in design-system/`);
+    if (!isProjectFile(s) || !isRepoFile(root, s)) inDesign(`/styles/${i}`, 'pieces/missing-file', `${s} is not a CSS file at the top of the repo or in design-system/`);
   });
 
   const count = pageCount(design);
@@ -222,11 +230,14 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
   const styles = stylesOf(root, design);
   const madeFrom: Record<string, string[]> = {};
   const pages: Page[] = [];
+  let left = PROJECT_BUDGET;
+  const tooMuch = (): LoadedProject => {
+    inDesign('/pieces', 'pieces/too-many', `all pages together have more than ${PROJECT_BUDGET} characters`);
+    return { project: null, findings };
+  };
   for (const [id, p] of pieces) {
     const own: string[] = (madeFrom[id] = []);
-    const shown = versionsFor(design, p).reduce<Record<string, string>[]>((l, [v, options]) => l.flatMap((c) => options.map((o) => ({ ...c, [v]: o }))), [{}]);
-    // A part is judged in the designs it is in, so on its own it is shown in one version only.
-    for (const picked of p.part ? shown.slice(0, 1) : shown) {
+    for (const picked of picksFor(design, p)) {
       const options = Object.values(picked);
       const words = wordsFor({ content, contents }, options);
       const size = sizeOf(design, p, options);
@@ -234,8 +245,8 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
       for (const state of statesOf(p)) {
         const reads = new Set<string>();
         const uses = new Set<string>([id]);
-        const read = (path: string): void => void reads.add(path);
-        const body = expandPiece(id, p.sample ?? {}, {
+        const given = Math.min(PAGE_BUDGET, left);
+        const expansion: Expansion = {
           versions: picked,
           state,
           content: words,
@@ -244,11 +255,24 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
             uses.add(name);
             if (!own.includes(name)) own.push(name);
           },
-          read,
-          problem: (piece, offset, rule, message) => report(pieceFile(piece), lines.get(piece)?.(offset) ?? 1, rule, message),
-          budget: PAGE_BUDGET,
-        });
+          read: (path) => {
+            expansion.budget -= reads.has(path) ? 1 : NAME_COST;
+            reads.add(path);
+          },
+          problem: (piece, offset, rule, message) => {
+            // With less left than one page may cost, it is all pages together that are too much.
+            if (rule !== 'pieces/too-many' || given === PAGE_BUDGET) report(pieceFile(piece), lines.get(piece)?.(offset) ?? 1, rule, message);
+          },
+          budget: given,
+        };
+        const expanded = expandPiece(id, p.sample ?? {}, expansion);
+        const page = pageHtml(p, id, state, picked, styles, expanded, fillText(design.lang ?? 'en', words, (m) => inDesign('/lang', 'pieces/missing-word', m), (path) => void reads.add(path)));
+        left -= Math.max(given - expansion.budget, page.html.length);
+        if (expansion.over && given === PAGE_BUDGET) return { project: null, findings };
+        if (left < 0) return tooMuch();
+        const { html, body } = page;
         const leads = leadsIn(body);
+        left -= leads.length * LEAD_COST;
         for (const target of leads.flatMap((l) => l.to)) {
           if (steps.has(target)) continue;
           const at = findIn(root, [id, ...own].map(pieceFile), target);
@@ -262,10 +286,13 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
         const pointer = `/pieces/${id}${ownFiles ? `/states/${state}` : ''}/download`;
         for (const f of downloads) {
           if (!ASSET_PATH.test(f) || f.split('/').includes('..')) inDesign(pointer, 'downloads/outside-assets', `"${f}" is not a path to a file under design-system/assets/`);
-          else if (!isFile(join(root, f))) inDesign(pointer, 'downloads/missing', `"download" names ${f}, which is not in the repo`);
+          else if (!isRepoFile(root, f)) inDesign(pointer, 'downloads/missing', `"download" names ${f}, which is not in the repo`);
         }
         const frame = forOptions(p.frame, options);
         if (frame !== undefined) checkFrame(frame, size, (rule, message) => inDesign(`/pieces/${id}/frame`, rule, message));
+        const details = Object.fromEntries([...facts(`/pieces/${id}`, p.details), ...facts(`/pieces/${id}/states/${state}`, typeof ofState === 'object' ? ofState.details : undefined)]);
+        left -= Object.values(details).reduce((sum, d) => sum + d.length, 0);
+        if (left < 0) return tooMuch();
         pages.push({
           path: `${PAGES_DIR}/${[id, state, ...options].join('--')}.html`,
           piece: id,
@@ -273,13 +300,13 @@ export function loadProject(root: string, parsed: ParsedJson): LoadedProject {
           versions: picked,
           width: size?.[0] ?? 1,
           height: size?.[1] ?? 1,
-          html: pageHtml(p, id, state, picked, styles, body, fillText(design.lang ?? 'en', words, (m) => inDesign('/lang', 'pieces/missing-word', m), read)),
+          html,
           body,
           reads,
           uses,
-          details: Object.fromEntries([...facts(`/pieces/${id}`, p.details), ...facts(`/pieces/${id}/states/${state}`, typeof ofState === 'object' ? ofState.details : undefined)]),
+          details,
           leads,
-          ...(downloads.length > 0 ? { downloads: downloads.filter((f) => ASSET_PATH.test(f) && isFile(join(root, f))).map((f) => assetFile(root, f)) } : {}),
+          ...(downloads.length > 0 ? { downloads: downloads.filter((f) => ASSET_PATH.test(f) && isRepoFile(root, f)).map((f) => assetFile(root, f)) } : {}),
           ...(frame !== undefined ? { frame } : {}),
         });
       }
@@ -304,9 +331,16 @@ export function bodyWith(project: Project, page: Page, template: (piece: string)
   });
 }
 
-/** The content with what differs for these options in place. */
-export function wordsFor(project: Pick<Project, 'content' | 'contents'>, options: string[]): Scope {
-  return options.reduce<Scope>((c, o) => merge(c, project.contents.get(o) ?? {}) as Scope, project.content);
+const merged = new WeakMap<Map<string, Scope>, Map<string, Scope>>();
+
+/** The content with what differs for these options in place: one object per set of options, so what is worked out from it is kept. */
+export function wordsFor({ content, contents }: Pick<Project, 'content' | 'contents'>, options: string[]): Scope {
+  const own = options.filter((o) => contents.has(o));
+  const known = merged.get(contents) ?? new Map<string, Scope>();
+  merged.set(contents, known);
+  const words = known.get(own.join(' ')) ?? own.reduce<Scope>((c, o) => merge(c, contents.get(o) ?? {}) as Scope, content);
+  known.set(own.join(' '), words);
+  return words;
 }
 
 /** content.json under '', and each content.<option>.json under its option. */
@@ -342,6 +376,13 @@ function versionsFor(design: PiecesJson, p: PieceJson): [version: string, option
     .map(([id, v]) => [id, Object.keys(v.options).filter((o) => p.only?.[id]?.includes(o) ?? true)]);
 }
 
+/** The versions a piece is shown in, an option of each. A part is judged in the designs it is in, so on its own it is shown in one only. */
+function picksFor(design: PiecesJson, p: PieceJson): Record<string, string>[] {
+  const versions = versionsFor(design, p);
+  if (versions.some(([, options]) => options.length === 0)) return [];
+  return versions.reduce<Record<string, string>[]>((l, [v, options]) => l.flatMap((c) => (p.part ? options.slice(0, 1) : options).map((o) => ({ ...c, [v]: o }))), [{}]);
+}
+
 function pageCount(design: PiecesJson): number {
   return Object.values(design.pieces).reduce((sum, p) => {
     return sum + statesOf(p).length * (p.part ? 1 : versionsFor(design, p).reduce((n, [, options]) => n * options.length, 1));
@@ -372,38 +413,48 @@ function sizeOf(design: PiecesJson, p: PieceJson, options: string[]): Size | nul
 
 /** Content's text without its simple markup, for places that show text only. */
 export function plainText(html: string): string {
-  return decodeEntities(html.replace(/<\/?[a-zA-Z][^>]*>/g, ''));
+  return decodeEntities(withoutTags(html, '', true));
 }
+
+/** How much of a page is read for its buttons' words; past it each button gets only its first few. */
+const READ_FOR_LABELS = 2_000_000;
 
 /** The elements with data-goes, with the words someone reads on them. */
 function leadsIn(html: string): Lead[] {
+  if (!html.includes('data-goes')) return [];
   const { tags } = parseHtml(html);
+  const ends = elementEnds(html);
+  let left = READ_FOR_LABELS;
   return tags.flatMap((tag, i) => {
     const to = decodeEntities(attrValue(tag, 'data-goes') ?? '').split(/\s+/).filter(Boolean).map(asStep);
     if (to.length === 0) return [];
     const spoken = attrValue(tag, 'aria-label');
-    if (spoken) return [{ label: decodeEntities(spoken).trim(), to }];
+    if (spoken) return [{ label: clipLabel(decodeEntities(spoken)), to }];
     // From the end of the tag to the one that closes it.
-    const start = html.indexOf('>', Math.max(tag.offset, ...tag.attrs.map((a) => a.offset + (a.value?.length ?? 0)))) + 1;
-    const ends = new RegExp(`<(/?)${tag.name}(?=[\\s/>])`, 'gi');
-    ends.lastIndex = start;
-    let depth = 1;
-    let end = html.length;
-    for (let m = ends.exec(html); m && depth > 0; m = ends.exec(html)) {
-      depth += m[1] ? -1 : 1;
-      if (depth === 0) end = m.index;
+    const start = html.indexOf('>', tag.attrs.reduce((at, a) => Math.max(at, a.offset + (a.value?.length ?? 0)), tag.offset)) + 1;
+    const end = Math.min(ends.get(tag.offset) ?? html.length, start + Math.max(LABEL_LENGTH, left));
+    left -= end - start;
+    const words = plainText(withoutTags(withoutDrawings(html.slice(start, end)), ' ')).trim();
+    if (words) return [{ label: clipLabel(words), to }];
+    const pictures: string[] = [];
+    for (let j = i + 1; j < tags.length && (tags[j]?.offset ?? end) < end && pictures.length < 10 && left > -READ_FOR_LABELS; j++, left--) {
+      const alt = attrValue(tags[j] as Tag, 'alt');
+      if (alt) pictures.push(alt);
     }
-    const pictures = tags.slice(i + 1).filter((t) => t.offset < end).map((t) => attrValue(t, 'alt') ?? '');
-    const words = plainText(html.slice(start, end).replace(/<(svg|style|script)\b[^]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' '));
-    return [{ label: (words.trim() || decodeEntities(pictures.join(' '))).replace(/\s+/g, ' ').trim(), to }];
+    return [{ label: clipLabel(decodeEntities(pictures.join(' '))), to }];
   });
+}
+
+function clipLabel(words: string): string {
+  const label = words.replace(/\s+/g, ' ').trim();
+  return label.length > LABEL_LENGTH ? `${label.slice(0, LABEL_LENGTH).trimEnd()}…` : label;
 }
 
 /** Where a text stands in the first of these files that has it, as a word of its own. */
 export function findIn(root: string, paths: string[], text: string): { path: string; line: number } {
   const word = new RegExp(`(?<![\\w-])${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`);
   for (const path of paths) {
-    const src = isFile(join(root, path)) ? readText(join(root, path)) : '';
+    const src = isRepoFile(root, path) ? readText(join(root, path)) : '';
     const m = word.exec(src);
     if (m) return { path, line: lineIndex(src)(m.index) };
   }
@@ -414,6 +465,8 @@ export function findIn(root: string, paths: string[], text: string): { path: str
 function checkNames(design: PiecesJson, inDesign: (pointer: string, rule: RuleId, message: string) => void): void {
   const id = (pointer: string, name: string, what: string): void => {
     if (!KEBAB.test(name)) inDesign(pointer, 'design-json/invalid', `${what} "${name}" must be lowercase kebab-case`);
+    // Every object in JavaScript has a "constructor", also one that names none.
+    else if (name === 'constructor') inDesign(pointer, 'design-json/invalid', `a ${what} can't be called "${name}"`);
   };
   const versionOf = new Map<string, string>();
   for (const [v, { options, groups }] of Object.entries(design.versions ?? {})) {
@@ -448,6 +501,7 @@ function checkNames(design: PiecesJson, inDesign: (pointer: string, rule: RuleId
   const text = (v: unknown): boolean => typeof v === 'string' && v !== '';
   const files = (v: unknown): boolean => text(v) || (Array.isArray(v) && v.length > 0 && v.every(text));
   for (const g of Object.keys(design.groups)) id(`/groups/${g}`, g, 'group');
+  for (const m of Object.keys(design.maps ?? {})) id(`/maps/${escapePointer(m)}`, m, 'map');
   size('/size', design.size);
   for (const [p, piece] of Object.entries(design.pieces)) {
     id(`/pieces/${p}`, p, 'piece');
@@ -505,11 +559,12 @@ function checkSteps(design: PiecesJson, pages: Page[], steps: Set<string>, inDes
   }
 }
 
-function pageHtml(p: PieceJson, id: string, state: string, picked: Record<string, string>, styles: string[], body: string, lang: string): string {
+/** A page and the part of it that is its body, which shares its memory. */
+function pageHtml(p: PieceJson, id: string, state: string, picked: Record<string, string>, styles: string[], body: string, lang: string): { html: string; body: string } {
   const data = [['piece', id], ['state', state], ...Object.entries(picked)].map(([k, v]) => ` data-${k}="${v}"`).join('');
   // Pages stand one folder down, as the pieces do, so a piece's own relative addresses keep working.
   const links = styles.map((s) => `<link rel="stylesheet" href="../${escapeHtml(s)}">\n`).join('');
-  return `<!doctype html>
+  const head = `<!doctype html>
 <html lang="${escapeHtml(lang)}"${data}>
 <head>
 <meta charset="utf-8">
@@ -517,8 +572,10 @@ function pageHtml(p: PieceJson, id: string, state: string, picked: Record<string
 <title>${escapeHtml(state === NORMAL ? p.name : `${p.name} · ${stateName(p, state)}`)}</title>
 ${links}</head>
 <body${p.class ? ` class="${escapeHtml(p.class)}"` : ''}>
-${body}
+`;
+  const html = `${head}${body}
 </body>
 </html>
 `;
+  return { html, body: html.slice(head.length, head.length + body.length) };
 }
