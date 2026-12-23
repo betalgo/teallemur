@@ -4,6 +4,7 @@ A second way to write a design repo, for any kind of design: apps, posts,
 posters, logos. Everything shared is written once: words, colours, a button, a
 logo. Teal Lemur makes every page from it. A person looks through the result,
 clicks the buttons, and sees each update as a short list of changes.
+It needs `teallemur` 0.18 or later.
 
 Four ideas:
 
