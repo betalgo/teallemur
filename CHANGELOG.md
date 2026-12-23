@@ -3,6 +3,43 @@
 What changed in each release of Teal Lemur, and what readers of its output
 need to update. Releases are semver tags.
 
+## 0.18.0
+
+**This release has a security fix.** A `design.json` made to do harm could make
+`build` empty and write a folder outside the output folder, and a link in a
+repo could show a file from outside it. Update if you build repos from people
+you don't know.
+
+A design repo can now be written as **pieces**: small HTML templates, words in
+`content.json`, and a `design.json` with `"schemaVersion": 2` that names the
+designs, their states and versions, and what leads to what. A word, a logo or
+a colour is written once, however many designs show it. `build` expands the
+pieces into plain static pages and never runs code from the repo. Read
+[the guide](skills/teallemur/pieces.md), and copy
+[examples/corner-cafe](examples/corner-cafe/) to start.
+
+For a repo written as pieces, the viewer shows:
+
+- **a page for the project,** with a way in to each section, its colours and
+  its files, and open pull requests first;
+- **designs you can use:** a button leads to the design it opens. Beside the
+  design are its states, details, finished files to download, and what it is
+  made from;
+- **stories as maps,** with a line from each button to the page it opens. A
+  story can be played;
+- **a preview as a short list of changes.** Each change is one line, however
+  many designs it shows on, with every place before and after.
+
+See [the viewer](docs/viewer.md#a-project-written-as-pieces).
+
+`teallemur look <repo> --out <dir>` is new. It saves a picture of every design,
+lists text that is cut off, and with `--compare` says how much each picture
+differs from an older one. It works for both kinds of repo and needs Chrome,
+Edge or Chromium. See [`look`](docs/commands.md#look).
+
+Repos with `"schemaVersion": 1` check and build as before, and their boards,
+previews and manifest do not change.
+
 ## 0.17.0
 
 `build` has two new options, `--commit <sha>` and `--base-commit <sha>`, that
