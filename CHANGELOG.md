@@ -3,6 +3,29 @@
 What changed in each release of Teal Lemur, and what readers of its output
 need to update. Releases are semver tags.
 
+## 0.19.0
+
+A big project's page is calmer. It showed one card for every section; now it
+shows six at the most.
+
+- **With more than six cards,** the groups go behind one card, named with the
+  project's `word`, such as "Pages", and what the designs are made of behind
+  another, "Design system": colours and type, component sheets, the brand,
+  parts. Each opens a page with one card per section. Smaller projects look as
+  they did.
+- **`designSystem`,** a new optional field of a `design.json` written as
+  pieces, names the groups with what the designs are made of, such as
+  `["sheets", "brand"]`. Groups with only parts always count. Older versions
+  refuse the field, so move your `TEALLEMUR` pin before you use it.
+- **A card keeps its picture inside its edge.** A long list of names pushed it
+  out of view at laptop width.
+- **An update's page** says "Open the project with this update" on its button.
+- **`check` and `build` work in a git worktree,** where `.git` is a file.
+- **The agent skill** starts a new design repo as pieces.
+
+Commands, options and the manifest do not change. Every address of a project's
+pages still works; `#/pages/` and `#/system/` are new.
+
 ## 0.18.1
 
 In a project's top bar, names are cut only where there is no room for them.
