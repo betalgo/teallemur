@@ -37,6 +37,11 @@
     "linkedom": "^0.18.15",
     "typescript": "7.0.2"
   },
+  "overrides": {
+    "htmlparser2@10": {
+      "domutils": "^4.1.0"
+    }
+  },
   "allowScripts": {
     "esbuild": false
   }
