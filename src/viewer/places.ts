@@ -24,10 +24,13 @@ export interface Walk {
   play: number;
   step: number;
 }
+/** Where a project page with too many doors puts its sections. */
+export type Shelf = 'pages' | 'system';
 export type Place =
   | { view: 'project' }
   | { view: 'group'; group: string }
   | { view: 'maps' }
+  | { view: 'shelf'; shelf: Shelf }
   | { view: 'update'; change: number }
   | { view: 'map'; map: string }
   | { view: 'design'; piece: string; state: string; walk?: Walk; on?: 'desktop' | 'phone' };
@@ -46,7 +49,7 @@ export function placeHash(place: Place, versions: Versions, now = false): string
   if (place.view === 'project') return now ? '#/?now=1' : '#/';
   const walk = place.view === 'design' ? place.walk : undefined;
   const params = new URLSearchParams({ ...versions, ...(walk ? { play: `${walk.map}.${walk.play}.${walk.step}` } : {}), ...(place.view === 'design' && place.on ? { on: place.on } : {}), ...(now && place.view !== 'update' ? { now: '1' } : {}) }).toString();
-  const at = place.view === 'update' ? `update/${place.change + 1}` : place.view === 'group' ? `group/${place.group}` : place.view === 'map' ? `map/${place.map}` : place.view === 'maps' ? 'maps/' : stepOf(place);
+  const at = place.view === 'update' ? `update/${place.change + 1}` : place.view === 'group' ? `group/${place.group}` : place.view === 'map' ? `map/${place.map}` : place.view === 'maps' ? 'maps/' : place.view === 'shelf' ? `${place.shelf}/` : stepOf(place);
   return `#/${at}${params ? `?${params}` : ''}`;
 }
 
@@ -62,6 +65,8 @@ export function readPlace(data: ProjectData, hash: string): { place: Place; vers
   }
   // A design may be called maps; its address has no slash.
   if ((at === 'maps/' || (at === 'maps' && !readStep(data, at))) && data.maps.length > 0) return { place: { view: 'maps' }, versions };
+  const shelf = /^(pages|system)\/?$/.exec(at)?.[1] as Shelf | undefined;
+  if (shelf && shelves(data)[shelf] && (at.endsWith('/') || !readStep(data, at))) return { place: { view: 'shelf', shelf }, versions };
   const map = /^map\/(.+)$/.exec(at)?.[1];
   if (map !== undefined && data.maps.some((x) => x.id === map)) return { place: { view: 'map', map }, versions };
   const group = /^group\/(.+)$/.exec(at)?.[1];
@@ -111,6 +116,25 @@ export function mapLinks(data: ProjectData, map: ProjectMap, versions: Versions)
     const connection = data.connections.find((c) => c.from === from && c.to === to);
     return map.plays.length > 0 || lead || connection ? [{ from, to, label: lead ? lead.label : (connection?.note ?? null) }] : [];
   });
+}
+
+/** The most doors a project page shows side by side. */
+const MOST_DOORS = 6;
+
+type Group = ProjectData['groups'][number];
+
+/** The project's sections that hold something, in its own order. */
+export function sectionsOf(data: ProjectData): Group[] {
+  return data.groups.filter((g) => data.pieces.some((p) => p.group === g.id));
+}
+
+/** What a project page with too many doors puts behind one: the pages behind the first, what they are made of behind the second. One section alone keeps its own door. */
+export function shelves(data: ProjectData): Partial<Record<Shelf, Group[]>> {
+  const groups = sectionsOf(data);
+  if (groups.length + [data.maps.length > 0, data.overview, data.files].filter(Boolean).length <= MOST_DOORS) return {};
+  const pages = groups.filter((g) => !g.system);
+  const system = groups.filter((g) => g.system);
+  return { ...(pages.length > 1 ? { pages } : {}), ...(system.length + (data.overview ? 1 : 0) > 1 ? { system } : {}) };
 }
 
 /** Whether an address asks for the project as it is, without the update. */

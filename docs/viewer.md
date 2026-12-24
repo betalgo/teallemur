@@ -193,7 +193,11 @@ page instead of a board. Nothing in it approves, edits or decides.
 
 - **The project page** has a door to each section the project has: its stories,
   its groups, its colours and type, its image files. Open pull requests
-  (`--reviews`) come first. `/` focuses the search.
+  (`--reviews`) come first. `/` focuses the search. It shows six doors at the
+  most. With more, the groups go behind one door, named with the project's
+  `word`, and what the designs are made of (its colours and type, the groups in
+  `designSystem`, every group of parts) behind **Design system**. Each opens a
+  page with one door per section.
 - **A design** opens in a window of its own, at its real size, scaled to fit. Its
   buttons work: a click goes to the first place in the button's `data-goes`.
   Beside it are its states, where its buttons lead, its details, what it is made

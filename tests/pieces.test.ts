@@ -189,6 +189,15 @@ describe('a repo written as pieces', () => {
     assert.equal(p.pages.filter((x) => x.piece === 'home').length, 8);
   });
 
+  test('designSystem names groups that exist', () => {
+    const repo = copyPass(PIECES);
+    const design = JSON.parse(readFileSync(join(repo, 'design.json'), 'utf8')) as Record<string, any>;
+    design.designSystem = ['posters', 'sheets'];
+    writeFileSync(join(repo, 'design.json'), JSON.stringify(design));
+    const { findings } = checkRepo(repo);
+    assert.deepEqual(findings.map((f) => [f.rule, f.message]), [['design-json/invalid', 'group "sheets" is not in groups']]);
+  });
+
   test('files to hand out and media templates go with the option they are for', () => {
     const repo = copyPass(PIECES);
     const design = JSON.parse(readFileSync(join(repo, 'design.json'), 'utf8')) as Record<string, any>;

@@ -120,7 +120,7 @@ function projectData({ design, pages, madeFrom }: Project, commit: CommitInfo | 
     commit,
     word: design.word ?? ['design', 'designs'],
     versions: Object.entries(design.versions ?? {}).map(([id, v]) => ({ id, label: v.label, options: Object.entries(v.options).map(([o, name]) => ({ id: o, name })) })),
-    groups: Object.entries(design.groups).map(([id, title]) => ({ id, title })),
+    groups: Object.entries(design.groups).map(([id, title]) => ({ id, title, ...(design.designSystem?.includes(id) || Object.values(design.pieces).every((p) => p.group !== id || p.part) ? { system: true as const } : {}) })),
     pieces: Object.entries(design.pieces).map(([id, p]) => ({
       id,
       name: p.name,

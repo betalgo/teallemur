@@ -11,7 +11,7 @@ import { overlayStage, type ComparisonState } from './comparison.ts';
 import { fitScale, minColumn } from './layout.ts';
 import { FrameLoader } from './loader.ts';
 import { outlineWith, type Width } from './media.ts';
-import { asItIs, doorSizes, offered, pageFor, placeHash, readPlace, readStep, search, stepName, stepOf, walkSteps, type DoorSize, type Place, type Versions, type Walk } from './places.ts';
+import { asItIs, doorSizes, offered, pageFor, placeHash, readPlace, readStep, search, sectionsOf, shelves, stepName, stepOf, walkSteps, type DoorSize, type Place, type Shelf, type Versions, type Walk } from './places.ts';
 import { MAX_SIZE_BUTTONS, optionMenu } from './sizemenu.ts';
 import { button, goesTo, storyMap, type StoryMap } from './story-map.ts';
 import { searchField } from './topbar.ts';
@@ -22,6 +22,13 @@ const CALM = '(prefers-reduced-motion: reduce)';
 /** While a story plays: how long a page is looked at before the button is shown, and how long the button is. */
 const LOOK = 1300;
 const PRESS = 1300;
+
+interface Door {
+  href: string;
+  title: string;
+  meta: string;
+  picture: (room: number) => HTMLElement;
+}
 
 export function mountProject(data: ProjectData, app: HTMLElement): void {
   new ProjectViewer(data, app).start();
@@ -83,12 +90,14 @@ class ProjectViewer {
   };
   private focusSearch: () => void = () => undefined;
 
-  /** One level up: from a story being played to its map, from a design to its section, from there to the project. */
+  /** One level up: from a story being played to its map, from a design to its section, from there to the door it is behind or to the project. */
   private up(): string {
     if (this.place.view === 'design' && this.place.walk) return this.link({ view: 'map', map: this.place.walk.map });
     if (this.place.view === 'map' && this.data.maps.length > 1) return this.link({ view: 'maps' });
     const group = this.place.view === 'design' ? this.piece(this.place.piece)?.group : undefined;
-    return group ? this.link({ view: 'group', group }) : this.link({ view: 'project' });
+    if (group) return this.link({ view: 'group', group });
+    const shelf = this.place.view === 'group' ? this.shelfOf(this.place.group) : null;
+    return this.link(shelf ? { view: 'shelf', shelf } : { view: 'project' });
   }
 
   private piece(id: string): ProjectPiece | undefined {
@@ -142,6 +151,7 @@ class ProjectViewer {
       else if (map) this.story(map);
       else if (place.view === 'group') this.group(place.group);
       else if (place.view === 'maps') this.stories();
+      else if (place.view === 'shelf') this.shelf(place.shelf);
       else this.project();
     }
     const next = this.app.querySelector('main');
@@ -190,7 +200,7 @@ class ProjectViewer {
     const { place } = this;
     // A design that comes or goes with the update is there on one side only.
     const there = (side: ProjectData): boolean =>
-      place.view === 'design' ? readStep(side, stepOf(place)) !== null : place.view === 'group' ? side.pieces.some((p) => p.group === place.group) : place.view === 'map' ? side.maps.some((m) => m.id === place.map) : true;
+      place.view === 'design' ? readStep(side, stepOf(place)) !== null : place.view === 'group' ? side.pieces.some((p) => p.group === place.group) : place.view === 'map' ? side.maps.some((m) => m.id === place.map) : place.view === 'shelf' ? shelves(side)[place.shelf] !== undefined : true;
     const sides = [{ id: 'now', name: 'Now' }, { id: 'update', name: 'With the update' }];
     const menu = optionMenu('Version', sides, this.now ? 'now' : 'update', (id) => {
       window.history.replaceState(null, '', placeHash(place.view === 'design' ? { view: 'design', piece: place.piece, state: place.state } : place, this.versions, id === 'now'));
@@ -332,7 +342,7 @@ class ProjectViewer {
 
   /** One way in per section the project has, then its colours and its files. */
   private doors(loader: FrameLoader): HTMLElement {
-    const doors: { href: string; title: string; meta: string; picture: (room: number) => HTMLElement }[] = [];
+    const doors: Door[] = [];
     const { maps } = this.data;
     const [story] = maps;
     if (story) {
@@ -343,26 +353,15 @@ class ProjectViewer {
         picture: (room) => this.storyRow(story, room, loader),
       });
     }
-    for (const g of this.data.groups) {
-      const pieces = this.data.pieces.filter((p) => p.group === g.id);
-      const [first] = pieces;
-      if (!first) continue;
-      doors.push({
-        href: pieces.length === 1 ? this.designLink(first.id) : this.link({ view: 'group', group: g.id }),
-        title: g.title,
-        meta: pieces.every((p) => p.part) ? count(pieces.length, 'part') : count(pieces.length, ...this.data.word),
-        picture: (room) => this.doorPicture(pieces, room, loader),
-      });
-    }
-    const { overview, files } = this.data;
-    if (overview) {
-      const meta = [overview.colours > 0 ? count(overview.colours, 'colour') : '', overview.fontStacks.length > 0 ? count(overview.fontStacks.length, 'font') : ''].filter(Boolean).join(' · ');
-      doors.push({
-        href: overview.href,
-        title: 'Colours and type',
-        meta,
-        picture: () => h('div', { class: 'door__picture door__picture--flush' }, h('span', { class: 'dv-palette' }, ...overview.palette.map((c) => h('i', { style: { background: c } })))),
-      });
+    const { files } = this.data;
+    const behind = shelves(this.data);
+    const colours = this.colours();
+    if (behind.pages || behind.system) {
+      const own = (system: boolean): Door[] => this.sections(sectionsOf(this.data).filter((g) => (g.system === true) === system), loader);
+      doors.push(...(behind.pages ? [this.shelfDoor('pages', behind.pages, loader)] : own(false)));
+      doors.push(...(behind.system ? [this.shelfDoor('system', behind.system, loader)] : [...own(true), ...colours]));
+    } else {
+      doors.push(...this.sections(this.data.groups, loader), ...colours);
     }
     if (files) {
       doors.push({
@@ -375,7 +374,69 @@ class ProjectViewer {
     return this.doorGrid(doors, doorSizes(doors.length, story !== undefined));
   }
 
-  private doorGrid(doors: { href: string; title: string; meta: string; picture: (room: number) => HTMLElement }[], sizes: DoorSize[]): HTMLElement {
+  private sections(groups: ProjectData['groups'], loader: FrameLoader): Door[] {
+    return groups.flatMap((g) => {
+      const pieces = this.data.pieces.filter((p) => p.group === g.id);
+      const [first] = pieces;
+      if (!first) return [];
+      return [
+        {
+          href: pieces.length === 1 ? this.designLink(first.id) : this.link({ view: 'group', group: g.id }),
+          title: g.title,
+          meta: pieces.every((p) => p.part) ? count(pieces.length, 'part') : count(pieces.length, ...this.data.word),
+          picture: (room: number) => this.doorPicture(pieces, room, loader),
+        },
+      ];
+    });
+  }
+
+  /** The door to the project's colours and type, if it has any. */
+  private colours(): Door[] {
+    const { overview } = this.data;
+    if (!overview) return [];
+    return [
+      {
+        href: overview.href,
+        title: 'Colours and type',
+        meta: [overview.colours > 0 ? count(overview.colours, 'colour') : '', overview.fontStacks.length > 0 ? count(overview.fontStacks.length, 'font') : ''].filter(Boolean).join(' · '),
+        picture: () => h('div', { class: 'door__picture door__picture--flush' }, h('span', { class: 'dv-palette' }, ...overview.palette.map((c) => h('i', { style: { background: c } })))),
+      },
+    ];
+  }
+
+  // ---------------------------------------------- many sections behind a door
+
+  private shelfTitle(shelf: Shelf): string {
+    const [, many] = this.data.word;
+    return shelf === 'system' ? 'Design system' : `${many.charAt(0).toUpperCase()}${many.slice(1)}`;
+  }
+
+  /** The door a section is behind; null when it has its own on the project page. */
+  private shelfOf(group: string): Shelf | null {
+    const all = shelves(this.data);
+    return (['pages', 'system'] as const).find((s) => all[s]?.some((g) => g.id === group)) ?? null;
+  }
+
+  private shelfDoor(shelf: Shelf, groups: ProjectData['groups'], loader: FrameLoader): Door {
+    const [colours] = shelf === 'system' ? this.colours() : [];
+    const pieces = this.data.pieces.filter((p) => groups.some((g) => g.id === p.group));
+    return {
+      href: this.link({ view: 'shelf', shelf }),
+      title: this.shelfTitle(shelf),
+      meta: [...(colours ? [colours.title] : []), ...groups.map((g) => g.title)].join(', '),
+      picture: colours?.picture ?? ((room) => this.doorPicture(pieces, room, loader)),
+    };
+  }
+
+  private shelf(shelf: Shelf): void {
+    const loader = this.newLoader();
+    const title = this.shelfTitle(shelf);
+    const doors = [...(shelf === 'system' ? this.colours() : []), ...this.sections(shelves(this.data)[shelf] ?? [], loader)];
+    const wall = h('main', { class: 'dv-wall', attrs: { tabindex: -1 } }, h('section', null, h('div', { class: 'section-head' }, h('h1', { class: 'dv-title', text: title })), this.doorGrid(doors, doorSizes(doors.length))));
+    this.put(title, this.bar(this.crumbs([{ text: this.data.product.name, href: this.link({ view: 'project' }) }], title), null), wall);
+  }
+
+  private doorGrid(doors: Door[], sizes: DoorSize[]): HTMLElement {
     return h(
       'nav',
       { class: 'door-grid dv-doors', attrs: { 'aria-label': this.data.product.name } },
@@ -555,7 +616,9 @@ class ProjectViewer {
     const only = new Map(this.data.versions.map((v) => [v.id, new Set(pieces.flatMap((p) => [...(offered(this.data, p.id).get(v.id) ?? [])]))]));
     const { main, menus } = pieces.every((p) => p.part) ? { main: null, menus: [] } : this.versionControls(only);
     const wall = h('main', { class: 'dv-wall', attrs: { tabindex: -1 } }, this.grid(pieces, this.newLoader(), title));
-    this.put(title, this.bar(this.crumbs([{ text: this.data.product.name, href: this.link({ view: 'project' }) }], title), main, ...menus), wall);
+    const shelf = this.shelfOf(id);
+    const over = shelf ? [{ text: this.shelfTitle(shelf), href: this.link({ view: 'shelf', shelf }) }] : [];
+    this.put(title, this.bar(this.crumbs([{ text: this.data.product.name, href: this.link({ view: 'project' }) }, ...over], title), main, ...menus), wall);
   }
 
   private grid(pieces: ProjectPiece[], loader: FrameLoader, title?: string): HTMLElement {
