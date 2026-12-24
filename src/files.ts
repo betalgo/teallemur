@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSy
 import { dirname, join } from 'node:path';
 
 /** Directories never read, checked or copied. */
-const SKIPPED_DIRS = new Set(['.git', 'node_modules']);
+const SKIPPED_DIRS = new Set(['node_modules']);
 
 export interface Entry {
   name: string;
@@ -14,7 +14,8 @@ export function listDir(dir: string): Entry[] {
   if (!isDir(dir)) return [];
   const out: Entry[] = [];
   for (const d of readdirSync(dir, { withFileTypes: true })) {
-    if (d.isSymbolicLink()) continue;
+    // In a git worktree, .git is a file.
+    if (d.isSymbolicLink() || d.name === '.git') continue;
     if (d.isDirectory()) {
       if (!SKIPPED_DIRS.has(d.name)) out.push({ name: d.name, dir: true });
     } else if (d.isFile()) {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { checkRepo } from '../src/check/index.ts';
@@ -27,6 +27,14 @@ describe('check', () => {
 
   test('the passing fixture also passes against itself as the base', () => {
     assert.deepEqual(checkRepo(PASS, { base: PASS }).findings, []);
+  });
+
+  test('a git worktree, where .git is a file, has no findings in either format', () => {
+    for (const from of [PASS, PIECES]) {
+      const repo = copyPass(from);
+      writeFileSync(join(repo, '.git'), 'gitdir: ../elsewhere/.git/worktrees/repo\n');
+      assert.deepEqual(checkRepo(repo).findings, []);
+    }
   });
 
   for (const name of failNames) {
