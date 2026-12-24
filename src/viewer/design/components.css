@@ -1,4 +1,4 @@
-/* Made by design:sync from design-system/components.css at a326dfe5f537e0d13f927f6fb22da4a098f51fdd. Do not edit; see design-source.json. */
+/* Made by design:sync from design-system/components.css at 9a63ba0c9b702b61c89720a88f756008d8a5ff96. Do not edit; see design-source.json. */
 *, *::before, *::after { box-sizing: border-box; }
 
 body {
@@ -444,7 +444,7 @@ a { color: inherit; }
 
 .section-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 22px; }
 
-.section-head h2 {
+.section-head :is(h1, h2) {
   font-family: var(--font-display);
   font-size: 30px;
   font-weight: 450;
@@ -459,7 +459,7 @@ a { color: inherit; }
 
 @media (max-width: 767px) {
   .section-head { flex-wrap: wrap; gap: 4px 10px; margin-bottom: 16px; }
-  .section-head h2 { font-size: 26px; }
+  .section-head :is(h1, h2) { font-size: 26px; }
   .section-head__aside { flex-basis: 100%; margin-left: 0; }
   .section-head__action { flex-basis: 100%; margin: 10px 0 0; }
 }
@@ -2701,6 +2701,8 @@ a.app-crumb__item.is-hover { background: color-mix(in srgb, var(--color-ink) 5%,
 .door {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
+
+  grid-template-columns: minmax(0, 1fr);
   grid-column: span 2;
   overflow: hidden;
   background: var(--color-surface);
@@ -2731,7 +2733,7 @@ a.app-crumb__item.is-hover { background: color-mix(in srgb, var(--color-ink) 5%,
 
 .door__picture--flush { padding: 0; }
 .door__body { display: flex; align-items: baseline; gap: 12px; padding: 13px 16px 15px; }
-.door__title { font-family: var(--font-display); font-size: 24px; font-weight: 450; letter-spacing: -0.012em; line-height: 1.1; }
+.door__title { flex: none; max-width: 100%; font-family: var(--font-display); font-size: 24px; font-weight: 450; letter-spacing: -0.012em; line-height: 1.1; }
 .door__meta { overflow: hidden; color: var(--color-ink-faint); font-size: 13px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 767px) {
