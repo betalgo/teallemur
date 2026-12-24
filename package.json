@@ -38,7 +38,7 @@
     "typescript": "7.0.2"
   },
   "overrides": {
-    "htmlparser2": {
+    "htmlparser2@10": {
       "domutils": "^4.1.0"
     }
   },
