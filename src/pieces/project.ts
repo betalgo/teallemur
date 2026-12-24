@@ -68,6 +68,7 @@ export interface PiecesJson {
   versions?: Record<string, { label: string; options: Record<string, string>; groups?: string[] }>;
   size?: Sizes;
   groups: Record<string, string>;
+  designSystem?: string[];
   pieces: Record<string, PieceJson>;
   connections?: { from: string; to: string; note?: string }[];
   stories?: string;
@@ -501,6 +502,9 @@ function checkNames(design: PiecesJson, inDesign: (pointer: string, rule: RuleId
   const text = (v: unknown): boolean => typeof v === 'string' && v !== '';
   const files = (v: unknown): boolean => text(v) || (Array.isArray(v) && v.length > 0 && v.every(text));
   for (const g of Object.keys(design.groups)) id(`/groups/${g}`, g, 'group');
+  design.designSystem?.forEach((g, i) => {
+    if (!Object.hasOwn(design.groups, g)) inDesign(`/designSystem/${i}`, 'design-json/invalid', `group "${g}" is not in groups`);
+  });
   for (const m of Object.keys(design.maps ?? {})) id(`/maps/${escapePointer(m)}`, m, 'map');
   size('/size', design.size);
   for (const [p, piece] of Object.entries(design.pieces)) {

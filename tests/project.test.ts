@@ -5,7 +5,7 @@ import { after, before, describe, test } from 'node:test';
 import { parseHTML } from 'linkedom';
 import { buildProduct } from '../src/build/index.ts';
 import type { ProjectData } from '../src/model.ts';
-import { doorSizes, mapLinks, pageFor, placeHash, readPlace, search, stepName, versionsOf } from '../src/viewer/places.ts';
+import { doorSizes, mapLinks, pageFor, placeHash, readPlace, search, shelves, stepName, versionsOf } from '../src/viewer/places.ts';
 import { mountProject } from '../src/viewer/project.ts';
 import { PIECES, ROOT, cleanup, copyPass, tempDir } from './helpers.ts';
 
@@ -26,6 +26,25 @@ function built(options: { framed?: boolean; reviews?: boolean; repo?: string; ba
   assert.deepEqual(result.findings, []);
   const { document } = parseHTML(readFileSync(join(out, 'corner-cafe', 'index.html'), 'utf8'));
   return JSON.parse(document.getElementById('dv-data')?.textContent ?? '') as ProjectData;
+}
+
+/** The café with more sections than its page has room for: three of pages, and its sheets and parts. */
+function many(options: Parameters<typeof built>[0] = {}): ProjectData {
+  const data = built(options);
+  const [first] = data.pieces;
+  assert.ok(first);
+  const [pages, ...rest] = data.groups;
+  assert.ok(pages);
+  data.groups = [pages, { id: 'menu', title: 'Menu' }, ...rest, { id: 'sheets', title: 'Component sheets', system: true }];
+  data.files = { href: 'files/', count: 2, pictures: [] };
+  const like = (id: string, group: string): void => {
+    data.pieces.push({ ...first, id, name: id, group });
+    data.pages.push(...data.pages.filter((p) => p.piece === first.id).map((p) => ({ ...p, piece: id })));
+  };
+  like('drinks', 'menu');
+  like('food', 'menu');
+  like('sheet-buttons', 'sheets');
+  return data;
 }
 
 describe('places in a project', () => {
@@ -57,6 +76,39 @@ describe('places in a project', () => {
     assert.equal(readPlace(named, '#/maps').place.view, 'design');
     assert.equal(readPlace(named, placeHash({ view: 'maps' }, {})).place.view, 'maps');
     assert.equal(readPlace(data, '#/maps').place.view, 'maps');
+  });
+
+  test('a project page has six doors at the most; with more, its sections go behind two', () => {
+    assert.deepEqual(shelves(data), {});
+    assert.deepEqual(readPlace(data, '#/pages/').place, { view: 'project' });
+    const big = many();
+    const titles = (groups?: { title: string }[]): string[] | undefined => groups?.map((g) => g.title);
+    assert.deepEqual([titles(shelves(big).pages), titles(shelves(big).system)], [['Pages', 'Menu', 'Posters'], ['Parts', 'Component sheets']]);
+    const versions = versionsOf(big);
+    for (const shelf of ['pages', 'system'] as const) assert.deepEqual(readPlace(big, placeHash({ view: 'shelf', shelf }, versions)), { place: { view: 'shelf', shelf }, versions });
+    assert.deepEqual(readPlace(big, '#/pages').place, { view: 'shelf', shelf: 'pages' });
+    // A design called "pages" keeps the address without the slash.
+    const [first] = big.pieces;
+    assert.ok(first);
+    assert.equal(readPlace({ ...big, pieces: [...big.pieces, { ...first, id: 'pages' }] }, '#/pages').place.view, 'design');
+  });
+
+  test('what designs are made of is what the project says, and every group of parts', () => {
+    const system = (d: ProjectData): string[] => d.groups.filter((g) => g.system).map((g) => g.id);
+    assert.deepEqual(system(data), ['parts']);
+    const repo = copyPass(PIECES);
+    const design = JSON.parse(readFileSync(join(repo, 'design.json'), 'utf8')) as Record<string, any>;
+    writeFileSync(join(repo, 'design.json'), JSON.stringify({ ...design, designSystem: ['posters'] }));
+    assert.deepEqual(system(built({ repo })), ['posters', 'parts']);
+  });
+
+  test('one section alone keeps its own door', () => {
+    const big = many();
+    const only = { ...big, groups: big.groups.map((g) => (g.id === 'pages' ? g : { ...g, system: true as const })) };
+    assert.deepEqual(Object.keys(shelves(only)), ['system']);
+    const { overview: _, ...plain } = big;
+    const none = { ...plain, groups: [...big.groups.map((g) => ({ id: g.id, title: g.title })), { id: 'extra', title: 'Extra' }], pieces: [...big.pieces, ...big.pieces.slice(0, 1).map((p) => ({ ...p, id: 'extra', group: 'extra' }))] };
+    assert.deepEqual(Object.keys(shelves(none)), ['pages']);
   });
 
   test('a walk counts only while its address names the page it is at', () => {
@@ -150,6 +202,29 @@ describe('the project viewer', () => {
     assert.deepEqual(texts('.door__title'), ['Stories', 'Pages', 'Posters', 'Parts', 'Colours and type']);
     assert.deepEqual(texts('.door__meta'), ['Getting in', '2 pages', '1 page', '2 parts', '3 colours · 1 font']);
     assert.equal(app.querySelector('.review-panel'), null);
+  });
+
+  test('a project with many sections has its pages behind one door and its design system behind another', () => {
+    open(many());
+    assert.deepEqual(texts('.door__title'), ['Stories', 'Pages', 'Design system', 'Files']);
+    assert.deepEqual(texts('.door__meta'), ['Getting in', 'Pages, Menu, Posters', 'Colours and type, Parts, Component sheets', '2 images']);
+    const at = '?device=desktop&language=en';
+    assert.deepEqual([...app.querySelectorAll('.door')].slice(1, 3).map((d) => d.getAttribute('href')), [`#/pages/${at}`, `#/system/${at}`]);
+    goTo(`#/pages/${at}`);
+    assert.equal(app.querySelector('h1')?.textContent, 'Pages');
+    assert.deepEqual(texts('.door__title'), ['Pages', 'Menu', 'Posters']);
+    goTo(`#/system/${at}`);
+    assert.equal(app.querySelector('h1')?.textContent, 'Design system');
+    assert.deepEqual(texts('.door__title'), ['Colours and type', 'Parts', 'Component sheets']);
+  });
+
+  test('a section behind a door leads back to it', () => {
+    const at = '?device=desktop&language=en';
+    const back = (): (string | null)[] => [...app.querySelectorAll('.dv-crumb a')].map((a) => a.getAttribute('href'));
+    open(many(), `#/group/menu${at}`);
+    assert.deepEqual(back(), ['#/', `#/pages/${at}`]);
+    open(built(), `#/group/pages${at}`);
+    assert.deepEqual(back(), ['#/']);
   });
 
   test('a section with one design opens it straight away', () => {

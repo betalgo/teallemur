@@ -90,6 +90,12 @@ there too. Nothing else at the top.
 - **`class`** puts classes on a piece's `<body>`.
 - **`connections`** are for what leads on without a button. Buttons say it
   themselves.
+- **`groups`** are the project's sections, in order. Name in `designSystem` the
+  ones with what the designs are made of, such as component sheets and the
+  brand: `"designSystem": ["sheets", "brand"]`. A project page with more than six
+  cards shows them behind one, "Design system", and the other groups behind
+  another. Groups with only parts count by themselves. This needs Teal Lemur
+  0.19 or newer; an older `check` refuses `designSystem`.
 - **`maps`** are stories: `at` is `[column, row]`, and `plays` are walks through
   it. Each step of a walk needs a button or a connection that leads to it.
 - Also possible: `"word": ["page", "pages"]`, what the project calls its designs

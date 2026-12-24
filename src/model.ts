@@ -314,7 +314,8 @@ export interface ProjectData {
   /** What the project calls its designs: one, and many. */
   word: [string, string];
   versions: { id: string; label: string; options: { id: string; name: string }[] }[];
-  groups: { id: string; title: string }[];
+  /** `system`: part of what the designs are made of, not designs of their own. */
+  groups: { id: string; title: string; system?: true }[];
   pieces: ProjectPiece[];
   pages: ProjectPage[];
   connections: { from: string; to: string; note?: string }[];
